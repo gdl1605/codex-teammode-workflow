@@ -1,6 +1,6 @@
 # 独立 Evaluator：规划与实现核验
 
-> 最后更新时间：2026-11-27
+> 最后更新时间：2026-11-30
 > 适用范围：经用户授权的机制变更 / 工程规划核验，或用户本轮明确指定的专项独立核验
 > 本文主职责：从原要求核验计划解释或实际实现，识别要求弱化、遗漏及事实与假设混写
 > 推荐下一跳：`default-workflow.md`
@@ -17,12 +17,26 @@
 
 ## 按审查阶段确定范围
 
-工程规划审查先核对 Grill-me 记录校验：沿本聊天真实日志及回合运行 `scripts/codex-workflow/check_grillme.py`，源码仓库使用 `workflow-kernel/scripts/codex-workflow/check_grillme.py`。`ready_by_explanation` 时先核对具体解释及决定出处；`ready_for_review` 时核对所引用回答的真实语义及覆盖。`explanation_required` 回主 agent 补解释或开展澄清；`waiting_for_answer_evidence` 回主 agent 持续 wait 到实际答案。上述前提具备后再进行方案内容审查。
+工程规划审查先核对 Grill-me 记录校验：沿本聊天真实日志及回合运行 `scripts/codex-workflow/check_alignment.py answers`，源码仓库使用 `workflow-kernel/scripts/codex-workflow/check_alignment.py`。Team Loop 不带 `--plan`，与原 `check_grillme.py` 语义相同；普通工作流带 `--plan <计划文件>`，见下节。`ready_by_explanation` 时先核对具体解释及决定出处；`ready_for_review` 时核对所引用回答的真实语义及覆盖。`explanation_required` 回主 agent 补解释或开展澄清；`waiting_for_answer_evidence` 回主 agent 持续 wait 到实际答案。上述前提具备后再进行方案内容审查。
 
 - **规划审查。** 正式计划交付前（包括仅规划），轻量对照原要求、后续纠正、有效合同、实际澄清回答与当前计划。只按需查证计划依赖的关键实现事实，不展开全库审计，不运行实现回归，不要求尚不存在的 diff、实现结果或运行证据。规划通过仅表示在已读范围内未发现计划偏差，不证明已经实现或用户已经批准执行。
 - **实现审查。** 重新对照原话、纠正和修订后的计划，再追实际 diff、生产入口、消费者、验证记录与完成声明。规划审查通过不能替代本阶段，也不能使计划成为高于原要求的新权威。
 
 规划时重点检查每项本次要求在计划中如何保留：是否把必须实现的行为改成仅标注、待观察或以后返工，是否缩小适用范围、丢失限定、移入非目标，或新增没有来源的执行条件。用户允许探索、暂存未知或后续返工，不等于确认能力成立，也不自动豁免原要求。只核对用户已表达的意图；不同解释会改变行为、范围或验收且来源无法消解时，列出具体歧义，不代替用户推测未表达的要求。
+
+## 仅普通工作流：对齐校验结果
+
+普通工作流的 Review Request 附 `check_alignment.py` 的结果，规则见 `default-workflow.md` 的「对齐管线」。Team Loop 不适用本节。
+
+- **规划审查。** 先确认 `answers --plan` 与 `plan` 均为 ready；可自行重跑这两个子命令，它们只读日志、计划和仓库。不是 ready 时回主 agent 处理，不进入内容审查。
+- **实现审查。** 核对主 agent 提供的 `verify` 结果：每条自动验收条件在基线和当前工作树上的退出码、输出摘录，以及检查是否改动了工作树。`verify` 会创建临时 worktree 并执行计划中的命令，是否由你重跑按 Review Request 的操作授权决定。
+- **脚本判断不了、由你判断的部分：**
+  - 每条决策和验收条件是否忠实于所引用原话的语义，而不只是字面引用存在；
+  - 有没有会改变验收结果、却没登记为术语的歧义概念，已登记术语的场景是否真正划清了边界；
+  - change 类声明的失败特征，是否就是用户关心的那个分歧，而不是巧合出现的文字；
+  - manual 项的理由是否成立，人工核对方法能否支持对应决策；
+  - 实际 diff 是否实现了验收条件之外、未经确认的行为。
+- 脚本 ready 或 verified 只证明记录、结构和红绿结果成立，不能单独证明需求已正确实现；脚本未覆盖的 manual 项如实列为未机器验证。
 
 ## 首次审查与复审
 

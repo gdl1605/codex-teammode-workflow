@@ -23,23 +23,34 @@ Codex-teammode Workflow 为 **Codex** 和 **Claude Code** 提供可安装到项�
 
 ## 普通开发工作流
 
-**先计划，再实现。** 普通工作流完整正文直接写入 `AGENTS.md` / `CLAUDE.md`，工程方案送审和定稿前强制执行 **Grill-me**。关键取舍沿用有出处的既有决定，新增选择通过原生卡片确认；异步发卡后保持当前回合并实际 wait 到用户回答。主 agent 负责实现和验证，独立 evaluator 分别审查计划和实现，审查限于原要求及改动的直接影响。仅执行、仅规划或专项核验按用户指定的范围交付。
+**先对齐，再实现。** 你的构想、agent 的计划、实际的实现，落到同一种单位上：你按场景说清的术语、带出处的决策、你确认过的验收条件。每一步都留下脚本能核对的记录，而不是只靠 prompt 自觉。入口 `AGENTS.md` / `CLAUDE.md` 只保留硬规则、脚本门禁和导航，完整流程在 [`default-workflow.md`](./workflow-kernel/docs/workflow/default-workflow.md)。
 
-![普通开发：草案 → Grill-me → wait 回答 → 审查 → 实施](./assets/default-development.svg)
+![普通开发：草案 → Grill-me → 概念澄清 → 决策与验收确认 → 审查 → 实施 → 红绿校验 → 审查](./assets/default-development.svg)
 
-1. **形成草案。** 对照原要求、有效合同和当前实现，区分事实、已确认的决定和建议，按任务规模拟定方案。
-2. **强制完成 Grill-me。** 事实由主 agent 查证，明确决定和委托直接沿用并注明出处。新增关键取舍用原生卡片给出选项、影响和推荐；工具受限时说明原因并用文本选项。独立的问题同轮提交，发卡后在当前回合持续实际 wait；收到实际回答后写回同一份计划，再提交依赖前置决定的问题。
-3. **轻量核验计划。** 正式交付前，由新的只读 evaluator 对照原话、后续纠正和计划，核对遗漏、约束变化和关键决定的依据。主 agent 修正明确缺口、补查事实，真实歧义交用户确认。仅规划任务在计划交付后结束。
-4. **按授权实现。** 主 agent 回查原要求、后续纠正与修订计划，完成实现和实际接线，再运行直接相关的验证。
-5. **独立核验实现。** 由另一位新的只读 evaluator 对照原要求、修订计划、实际 diff、调用路径、验证证据和完成声明，检查漏做、越界实现及额外验收条件。主 agent 按原要求和直接影响核对审查发现，在授权内修复明确缺口，事实缺口补证，真实取舍交用户。
+1. **形成草案。** 对照原要求、有效合同和当前实现，区分事实、已确认的决定和建议。
+2. **强制完成 Grill-me。** 事实由主 agent 查证，明确决定和委托直接沿用并注明出处。新增关键取舍用原生卡片给出选项、影响和推荐；独立的问题同轮提交，发卡后在当前回合持续实际 wait，收到实际回答后再问依赖它的问题。
+3. **概念澄清。** 有歧义、并且不同理解会改变验收结果的术语，由你按具体场景判定「算 / 不算」，每个术语至少一正一反，写入 `docs/architecture/glossary.md`。只给抽象定义不算说清。
+4. **写决策和验收条件。** 每条决策附出处：你的原话、卡片回答、合同或明确委托。每条验收条件写明覆盖哪些决策、可观察的行为和类型：
+   - `change`：旧代码上检查必须失败，而且失败内容就是预期的那个分歧；新代码上必须通过。
+   - `preserve`：新旧代码上都必须通过，用来守住「不算」的场景。
+   - 写不成命令的（文档措辞、UI 观感、外部系统）标 `manual`，须你确认。
+5. **确认验收清单。** 送审前必经一轮卡片：你确认决策到验收条件的映射、颗粒度和每条检查命令。
+6. **脚本门禁，再轻量核验计划。** `check_alignment.py answers --plan` 核对计划里每条出处都逐字出自你本人发的消息或你在卡片上选定、填写的回答，卡片问题、agent 的话、工具输出都不算；出处必须是原话、卡片回答、合同或委托之一，不能留空；`plan` 核对每条决策都有验收条件覆盖、术语一正一反、清单已获确认。两项 ready 后，由新的只读 evaluator 判断脚本判断不了的部分：验收条件是否忠实于原话、有没有漏掉的歧义术语。仅规划任务在计划交付后结束。
+7. **按授权实现。** 先写验收检查，再实现。
+8. **红绿校验，再独立核验实现。** `check_alignment.py verify` 在临时 worktree 里检出基线跑一遍，在当前工作树再跑一遍：change 类须旧红新绿，preserve 类须两边都绿，manual 项单列为「未机器验证」。通过后，由另一位新的只读 evaluator 对照原要求、计划、实际 diff 和脚本结果，检查漏做和越界实现。
 
-例如，等待当前请求结束后退出和增加主动取消，对应不同交付范围。范围仍待决定时，主 agent 用 Grill-me 说明两种做法的行为和成本差异。
+例如「防止重复导入」。只说这一句，agent 可能把「用同一文件新建任务」也拦掉。概念澄清时你判定「同一任务重试 3 次」算重复、「同一文件新建任务」不算，于是计划里有两条验收：
 
-普通开发与 Team Loop 都区分 `review_phase: plan / implementation`（规划 / 实现）和 `review_kind: initial / recheck`（首次 / 复审）。关键规则、测试预期和审查发现都需要原始依据。复审只覆盖原问题、修复及直接影响，新阻塞项须说明与修复的因果关系；独立新增实现只审新增部分。达到原要求即收口。
+| 验收条件 | 类型 | 旧代码 | 新代码 |
+|---|---|---|---|
+| 同一任务重试 3 次只写入一份 | change | 失败，输出含「写入了 3 份」 | 通过 |
+| 同一文件新建任务仍能写入 | preserve | 通过 | 通过 |
 
-完整流程和 Review Request 见 [`default-workflow.md`](./workflow-kernel/docs/workflow/default-workflow.md)，核验角色见 [`independent-evaluator.md`](./workflow-kernel/docs/workflow/independent-evaluator.md)。
+计划默认落在 `docs/plans/active/<slug>.md`，机读部分是一个 `json alignment` 代码块，格式见 [`default-workflow.md`](./workflow-kernel/docs/workflow/default-workflow.md#计划文件与-alignment-块)。普通开发与 Team Loop 都区分 `review_phase: plan / implementation`（规划 / 实现）和 `review_kind: initial / recheck`（首次 / 复审）；复审只覆盖原问题、修复及直接影响，达到原要求即收口。核验角色见 [`independent-evaluator.md`](./workflow-kernel/docs/workflow/independent-evaluator.md)。
 
 ## Team Loop 工作流
+
+> **Team Loop 目前冻结。** 它沿用两种模式共用的 Grill-me、等待和送审前记录校验，未同步 v0.6 的概念澄清、验收条件和脚本门禁。
 
 **Leader 拆分任务，调度 agent 团队自动推进规划、实现、验收和返工。** 基本错误由团队在交付前处理；计划里由团队负责的验收条款全部通过后，Leader 把结果和证据交给人做最终验收。
 
@@ -70,11 +81,13 @@ Leader 派发时提供裁剪过的 `Context Bootstrap`，用 `Read Scope Ack` �
 ```text
 AGENTS.md                          # Codex / AGENTS.md-aware tools 入口
 CLAUDE.md                          # Claude Code 入口，与 AGENTS.md 同步
+scripts/codex-workflow/
+  check_alignment.py               # 记录、计划与红绿校验脚本
 docs/
   README.md                        # docs 入口地图
   workflow/                        # 普通开发、独立 evaluator、Team Loop、docs maintenance
   product/                         # 项目事实占位，需按目标仓库填写
-  architecture/                    # 架构占位，需按目标仓库填写
+  architecture/                    # 架构占位，需按目标仓库填写；glossary.md 存概念澄清后的术语
   handoff/                         # 跨会话 handoff
   plans/                           # active / completed plans
   evidence/                        # audit evidence
@@ -88,6 +101,7 @@ docs/
 
 - **workflow kernel**：按清单原地替换普通开发与 Team Loop 内核，移除精确列出的退役文件及其旧 `.new` 副本。
 - mixed files：`AGENTS.md`、`CLAUDE.md`、`docs/README.md` 只替换 `codex-teammode:managed` block。
+- 0.5.x → 0.6：入口 managed block 换成精简版，旧 `scripts/codex-workflow/check_grillme.py` 被移除并由 `check_alignment.py` 取代；`docs/architecture/glossary.md` 仅在缺失时创建。block 外仍引用 `check_grillme` 的地方只列出，不自动改写。
 - target facts：`docs/product/*`、`docs/architecture/*`、`docs/handoff/*`、`docs/plans/*`、`docs/evidence/*` 永不自动覆盖。
 
 升级后目标项目应写入 `docs/workflow/.codex-teammode-version`，用于记录版本和已安装文件 hash，作为后续升级基线和报告依据；workflow kernel 仍按新版原地替换。
@@ -113,7 +127,7 @@ docs/
 
 ## 当前状态
 
-当前发布版本为 [v0.5.1](https://github.com/gdl1605/codex-teammode-workflow/releases/tag/v0.5.1)，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，支持 Codex 和 Claude Code。
+当前版本为 v0.6.0，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，支持 Codex 和 Claude Code。
 
 ## 贡献
 

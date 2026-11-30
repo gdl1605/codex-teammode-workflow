@@ -1,0 +1,547 @@
+#!/usr/bin/env python3
+"""Check Grill-me answer records, plan alignment, and red/green acceptance checks.
+
+Subcommands:
+  answers  Native question calls and user answers in real Codex / Claude Code session logs.
+           Without --plan: same semantics as the former check_grillme.py (latest turn).
+           With --plan: every quoted source in the plan must appear verbatim in human-written text.
+  plan     Structure of the plan's ```json alignment``` block (decisions, acceptance, terms).
+  verify   Run each automated acceptance check on the baseline commit and the current worktree.
+"""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+QUESTION_TOOLS = {"request_user_input_async", "request_user_input", "AskUserQuestion"}
+CODEX_INJECTED_PREFIXES = ("<user_instructions>", "<environment_context>")
+SYSTEM_TAG = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
+BLOCK = re.compile(r"```json[ \t]+alignment[ \t]*\n(.*?)\n```", re.S)
+
+
+def tool_name(name):
+    return (name or "").split(".")[-1].split("__")[-1]
+
+
+# ---------------------------------------------------------------- session logs
+
+
+def load_records(path):
+    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def log_format(records):
+    if any(r.get("type") in {"event_msg", "response_item"} for r in records):
+        return "codex"
+    if any(r.get("type") in {"user", "assistant"} and isinstance(r.get("message"), dict) for r in records):
+        return "claude-code"
+    raise ValueError("无法识别会话日志格式（既不是 Codex 也不是 Claude Code JSONL）")
+
+
+def codex_text(payload):
+    return "\n".join(
+        part.get("text", "") for part in payload.get("content", []) if isinstance(part, dict)
+    )
+
+
+def codex_events(records, exclude_injected=False):
+    """Normalize a Codex log into (line, kind, data) events and turn boundaries.
+
+    exclude_injected (plan mode only) drops role=user messages that start with known
+    injected-context prefixes. The prefixes are not yet verified against real Codex logs.
+    """
+    events, turns = [], []
+    for line, record in enumerate(records, 1):
+        payload = record.get("payload", {})
+        if record.get("type") == "event_msg" and payload.get("type") == "task_started":
+            turns.append((line, payload.get("turn_id")))
+            continue
+        if record.get("type") != "response_item":
+            continue
+        kind = payload.get("type")
+        if kind in {"function_call", "custom_tool_call"}:
+            name = tool_name(payload.get("name"))
+            if name in QUESTION_TOOLS:
+                events.append((line, "question", {"tool": name, "call_id": payload.get("call_id")}))
+            elif name == "sleep":
+                events.append((line, "wait", {}))
+        elif kind == "message" and payload.get("role") == "user":
+            text = codex_text(payload)
+            if not (exclude_injected and text.lstrip().startswith(CODEX_INJECTED_PREFIXES)):
+                events.append((line, "human", {"text": text}))
+        elif kind == "function_call_output":
+            events.append((line, "tool_output", {"call_id": payload.get("call_id"), "text": payload.get("output", "")}))
+    return events, turns
+
+
+def claude_human_text(record):
+    if record.get("type") != "user" or record.get("isMeta") or record.get("isCompactSummary") or record.get("isSidechain"):
+        return None
+    message = record.get("message") or {}
+    if message.get("role") != "user":
+        return None
+    content = message.get("content")
+    if isinstance(content, str):
+        text = content
+    elif isinstance(content, list) and content and all(
+        isinstance(p, dict) and p.get("type") == "text" for p in content
+    ):
+        text = "\n".join(p.get("text", "") for p in content)
+    else:
+        return None
+    text = SYSTEM_TAG.sub("", text).strip()
+    if not text or text.startswith(("<command-", "<local-command", "<task-notification", "<agent-message")):
+        return None
+    return text
+
+
+def claude_events(records):
+    """Normalize a Claude Code log; a turn starts at each human-written message."""
+    events, turns = [], []
+    for line, record in enumerate(records, 1):
+        message = record.get("message") or {}
+        content = message.get("content")
+        if record.get("type") == "assistant" and isinstance(content, list):
+            for part in content:
+                if isinstance(part, dict) and part.get("type") == "tool_use" and tool_name(part.get("name")) in QUESTION_TOOLS:
+                    events.append((line, "question", {"tool": "AskUserQuestion", "call_id": part.get("id")}))
+        human = claude_human_text(record)
+        if human is not None:
+            turns.append((line, record.get("uuid")))
+            events.append((line, "human", {"text": human}))
+            continue
+        result = record.get("toolUseResult")
+        if record.get("type") == "user" and not record.get("isSidechain") and isinstance(result, dict) and isinstance(result.get("answers"), dict):
+            call_id = next(
+                (p.get("tool_use_id") for p in content or [] if isinstance(p, dict) and p.get("type") == "tool_result"),
+                None,
+            )
+            values = [str(v) for v in result["answers"].values()]
+            for note in (result.get("annotations") or {}).values():
+                if isinstance(note, dict) and note.get("notes"):
+                    values.append(str(note["notes"]))
+            events.append((line, "card_answer", {"call_id": call_id, "values": values}))
+    return events, turns
+
+
+def normalize(records, plan_mode=False):
+    fmt = log_format(records)
+    events, turns = codex_events(records, plan_mode) if fmt == "codex" else claude_events(records)
+    return fmt, events, turns
+
+
+def answer_texts(events, call_id=None):
+    """Human-written answer text: human messages and native card answer values only.
+
+    With call_id, synchronous card answers count only for that call (as check_grillme did).
+    """
+    texts = []
+    question_calls = {d["call_id"]: d["tool"] for _, k, d in events if k == "question"}
+    for line, kind, data in events:
+        if kind == "human":
+            texts.append((line, data["text"]))
+        elif kind == "card_answer" and call_id in (None, data["call_id"]):
+            texts.extend((line, value) for value in data["values"])
+        elif (kind == "tool_output" and question_calls.get(data["call_id"]) == "request_user_input"
+              and call_id in (None, data["call_id"])):
+            texts.append((line, data["text"]))
+    return texts
+
+
+def rounds(events, quotes):
+    calls = [(line, data) for line, kind, data in events if kind == "question"]
+    result = []
+    for position, (line, call) in enumerate(calls):
+        end = calls[position + 1][0] if position + 1 < len(calls) else float("inf")
+        following = [(i, text) for i, text in answer_texts(events, call["call_id"]) if line < i < end]
+        if quotes is None:
+            matched = following
+        else:
+            matched = [(i, text) for i, text in following if any(q.strip() and q in text for q in quotes)]
+        waits = [i for i, kind, _ in events if kind == "wait" and line < i < end]
+        result.append({"question_line": line, "answer_lines": [i for i, _ in matched], "wait_lines": waits})
+    return result
+
+
+def check_answers(records, turn_id=None, explanation="", answers=()):
+    """Former check_grillme semantics: latest (or given) turn, cited answers after each card."""
+    fmt, events, turns = normalize(records)
+    matches = [t for t in turns if turn_id is None or t[1] == turn_id]
+    if not matches:
+        raise ValueError("当前日志中缺少指定回合的起点记录")
+    start, selected = matches[-1]
+    end = next((line for line, _ in turns if line > start), float("inf"))
+    scoped = [e for e in events if start <= e[0] < end]
+    calls = [e for e in scoped if e[1] == "question"]
+    result = {"log_format": fmt, "turn_id": selected, "native_question_calls": len(calls)}
+    if not calls:
+        if explanation.strip():
+            return 0, dict(result, status="ready_by_explanation", explanation=explanation.strip())
+        return 1, dict(result, status="explanation_required", next_action="说明本轮沿用的决定及出处，或执行原生 Grill-me")
+    evidence = rounds(scoped, list(answers))
+    for item in evidence:
+        if not item["answer_lines"]:
+            return 2, dict(result, status="waiting_for_answer_evidence", rounds=evidence, next_action="保持当前回合实际 wait；收到实际答案后引用原文运行校验")
+    return 0, dict(result, status="ready_for_review", rounds=evidence)
+
+
+def plan_quotes(alignment):
+    quotes = []
+    for group in ("terms", "decisions"):
+        for item in alignment.get(group, []):
+            source = item.get("source") or {}
+            for key in ("answer", "delegation"):
+                if source.get(key):
+                    quotes.append((item.get("id"), key, source[key]))
+    confirmed = (alignment.get("acceptance_confirmed") or {}).get("answer")
+    if confirmed:
+        quotes.append(("acceptance_confirmed", "answer", confirmed))
+    for ac in alignment.get("acceptance", []):
+        approved = ((ac.get("manual") or {}).get("approved") or {}).get("answer")
+        if approved:
+            quotes.append((ac.get("id"), "manual.approved", approved))
+    return quotes
+
+
+def contract_sources(alignment):
+    for group in ("terms", "decisions"):
+        for item in alignment.get(group, []):
+            contract = (item.get("source") or {}).get("contract")
+            if contract:
+                yield item.get("id"), contract
+
+
+def check_plan_answers(logs, alignment, repo, explanation=""):
+    """Plan mode: across all listed logs, every quoted source must be human-written text."""
+    all_answers, all_rounds, formats, calls = [], [], [], 0
+    problems = structure_problems(alignment)
+    if problems:
+        return 4, {"status": "plan_invalid", "problems": problems}
+    for path in logs:
+        fmt, events, _ = normalize(load_records(path), plan_mode=True)
+        formats.append(fmt)
+        calls += sum(1 for e in events if e[1] == "question")
+        all_answers.extend(text for _, text in answer_texts(events))
+        all_rounds.extend(dict(r, log=str(path)) for r in rounds(events, None))
+    result = {"log_formats": formats, "native_question_calls": calls, "rounds": all_rounds}
+    pending = [r for r in all_rounds if not r["answer_lines"]]
+    if pending:
+        return 2, dict(result, status="waiting_for_answer_evidence", next_action="保持当前回合实际 wait；收到实际答案后再运行")
+    missing = [
+        {"id": item_id, "field": field, "quote": quote}
+        for item_id, field, quote in plan_quotes(alignment)
+        if not any(quote in text for text in all_answers)
+    ]
+    for item_id, contract in contract_sources(alignment):
+        path, _, anchor = contract.partition("#")
+        target = repo / path
+        if not target.is_file() or (anchor and anchor not in target.read_text(encoding="utf-8")):
+            missing.append({"id": item_id, "field": "contract", "quote": contract})
+    if missing:
+        return 3, dict(result, status="quote_not_found", missing=missing, next_action="出处须逐字取自用户本人写的消息或卡片回答值；问题文本、agent 文字和工具输出都不算")
+    if not calls:
+        if explanation.strip():
+            return 0, dict(result, status="ready_by_explanation", explanation=explanation.strip())
+        return 1, dict(result, status="explanation_required", next_action="说明本轮沿用的决定及出处，或执行原生 Grill-me")
+    return 0, dict(result, status="ready_for_review")
+
+
+# ---------------------------------------------------------------- plan structure
+
+
+def load_alignment(plan_path):
+    blocks = BLOCK.findall(Path(plan_path).read_text(encoding="utf-8"))
+    if len(blocks) != 1:
+        raise ValueError(f"计划中须有且仅有一个 ```json alignment``` 代码块，实际 {len(blocks)} 个")
+    data = json.loads(blocks[0])
+    alignment = data.get("alignment", data)
+    if not isinstance(alignment, dict):
+        raise ValueError("alignment 块须是 JSON 对象")
+    return alignment
+
+
+def git(repo, *args, check=True):
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=check)
+
+
+SOURCE_KINDS = ("answer", "contract", "delegation")
+
+
+def source_problem(owner, source):
+    if not isinstance(source, dict):
+        return f"{owner} 的 source 须是对象，且恰好含 answer / contract / delegation 之一"
+    kinds = [k for k in SOURCE_KINDS if k in source]
+    if len(kinds) != 1 or set(source) - set(SOURCE_KINDS):
+        return f"{owner} 的 source 须恰好含 answer / contract / delegation 之一，实际字段 {sorted(source)}"
+    value = source[kinds[0]]
+    if not isinstance(value, str) or not value.strip():
+        return f"{owner} 的 source.{kinds[0]} 须是非空字符串"
+    return None
+
+
+def inside_repo(rel):
+    path = Path(rel)
+    return isinstance(rel, str) and rel and not path.is_absolute() and ".." not in path.parts
+
+
+def structure_problems(alignment):
+    """Type and source checks shared by answers --plan, plan and verify."""
+    problems = []
+    for group in ("terms", "decisions", "acceptance"):
+        items = alignment.get(group, [])
+        if not isinstance(items, list) or not all(isinstance(x, dict) for x in items):
+            problems.append(f"{group} 须是对象数组")
+    if problems:
+        return problems
+    for term in alignment.get("terms", []):
+        scenarios = term.get("scenarios", [])
+        if not isinstance(scenarios, list) or not all(isinstance(x, dict) for x in scenarios):
+            problems.append(f"{term.get('id')} 的 scenarios 须是对象数组")
+    for item in alignment.get("terms", []) + alignment.get("decisions", []):
+        problem = source_problem(item.get("id"), item.get("source"))
+        if problem:
+            problems.append(problem)
+    confirmed = alignment.get("acceptance_confirmed")
+    if confirmed is not None and not (isinstance(confirmed, dict) and isinstance(confirmed.get("answer"), str) and confirmed["answer"].strip()):
+        problems.append("acceptance_confirmed 须是含非空 answer 字符串的对象")
+    for ac in alignment.get("acceptance", []):
+        ac_id = ac.get("id")
+        covers = ac.get("covers", [])
+        if not isinstance(covers, list) or not all(isinstance(x, str) for x in covers):
+            problems.append(f"{ac_id} 的 covers 须是字符串数组")
+        for key in ("check", "manual"):
+            if key in ac and not isinstance(ac[key], dict):
+                problems.append(f"{ac_id} 的 {key} 须是对象")
+        check = ac.get("check") if isinstance(ac.get("check"), dict) else {}
+        if "run" in check and not (isinstance(check["run"], str) and check["run"].strip()):
+            problems.append(f"{ac_id} 的 check.run 须是非空字符串")
+        overlay = check.get("overlay", [])
+        if not isinstance(overlay, list) or not all(inside_repo(x) for x in overlay):
+            problems.append(f"{ac_id} 的 check.overlay 须是仓库内相对路径的数组")
+        expect = check.get("base_expect", {})
+        if not isinstance(expect, dict) or ("output_contains" in expect and not (isinstance(expect["output_contains"], str) and expect["output_contains"])):
+            problems.append(f"{ac_id} 的 check.base_expect.output_contains 须是非空字符串")
+        manual = ac.get("manual") if isinstance(ac.get("manual"), dict) else {}
+        approved = manual.get("approved")
+        if approved is not None and not (isinstance(approved, dict) and isinstance(approved.get("answer"), str) and approved["answer"].strip()):
+            problems.append(f"{ac_id} 的 manual.approved 须是含非空 answer 字符串的对象")
+    return problems
+
+
+def plan_problems(alignment, repo):
+    problems = structure_problems(alignment)
+    if problems:
+        return problems
+    terms = alignment.get("terms", [])
+    decisions = alignment.get("decisions", [])
+    acceptance = alignment.get("acceptance", [])
+    ids = [x.get("id") for x in terms + decisions + acceptance]
+    duplicated = sorted({i for i in ids if ids.count(i) > 1 or not i}, key=str)
+    if duplicated:
+        problems.append(f"ID 缺失或重复：{duplicated}")
+    if not decisions:
+        problems.append("缺少 decisions")
+    if not acceptance:
+        problems.append("缺少 acceptance")
+    baseline = alignment.get("baseline")
+    if not baseline or git(repo, "cat-file", "-e", f"{baseline}^{{commit}}", check=False).returncode:
+        problems.append(f"baseline 不是仓库中存在的 commit：{baseline!r}")
+    if not (alignment.get("acceptance_confirmed") or {}).get("answer"):
+        problems.append("缺少 acceptance_confirmed.answer（D→AC 清单须经用户卡片确认）")
+    for term in terms:
+        verdicts = {s.get("verdict") for s in term.get("scenarios", [])}
+        if not {"算", "不算"} <= verdicts:
+            problems.append(f"{term.get('id')} 须至少一个「算」和一个「不算」的场景")
+    decision_ids = {d.get("id") for d in decisions}
+    covered = set()
+    for ac in acceptance:
+        ac_id = ac.get("id")
+        covers = ac.get("covers") or []
+        if not covers:
+            problems.append(f"{ac_id} 缺少 covers")
+        for target in covers:
+            if target not in decision_ids:
+                problems.append(f"{ac_id} 覆盖了不存在的决策 {target}")
+        covered.update(covers)
+        if ac.get("kind") not in {"change", "preserve"}:
+            problems.append(f"{ac_id} 的 kind 须为 change 或 preserve")
+        check, manual = ac.get("check"), ac.get("manual")
+        if bool(check) == bool(manual):
+            problems.append(f"{ac_id} 须有 check 或 manual，二者只能选一")
+        if check:
+            if not check.get("run"):
+                problems.append(f"{ac_id} 的 check 缺少 run 命令")
+            if ac.get("kind") == "change" and not (check.get("base_expect") or {}).get("output_contains"):
+                problems.append(f"{ac_id} 是 change 类，须声明 base_expect.output_contains（基线上预期的失败特征）")
+        if manual:
+            for key in ("reason", "method"):
+                if not manual.get(key):
+                    problems.append(f"{ac_id} 的 manual 缺少 {key}")
+            if not (manual.get("approved") or {}).get("answer"):
+                problems.append(f"{ac_id} 的 manual 缺少 approved.answer（须由用户在卡片中确认）")
+    for decision_id in sorted(decision_ids - covered, key=str):
+        problems.append(f"{decision_id} 没有被任何验收条件覆盖")
+    return problems
+
+
+def check_plan(alignment, repo):
+    problems = plan_problems(alignment, repo)
+    summary = {
+        "terms": len(alignment.get("terms", [])),
+        "decisions": len(alignment.get("decisions", [])),
+        "acceptance": len(alignment.get("acceptance", [])),
+        "manual": [ac.get("id") for ac in alignment.get("acceptance", []) if ac.get("manual")],
+    }
+    if problems:
+        return 4, dict(summary, status="plan_invalid", problems=problems)
+    return 0, dict(summary, status="plan_ready")
+
+
+# ---------------------------------------------------------------- red / green
+
+
+def worktree_state(repo):
+    """Tracked diff, full porcelain status, and untracked file contents (ignored files excluded)."""
+    import hashlib
+    digest = hashlib.sha256()
+    digest.update(git(repo, "diff", "HEAD", "--binary").stdout.encode())
+    status = git(repo, "status", "--porcelain", "--untracked-files=all").stdout
+    digest.update(status.encode())
+    for rel in sorted(git(repo, "ls-files", "--others", "--exclude-standard", "-z").stdout.split("\0")):
+        if rel:
+            digest.update(rel.encode())
+            try:
+                digest.update((repo / rel).read_bytes())
+            except OSError:
+                digest.update(b"<unreadable>")
+    return {"status": status.splitlines(), "fingerprint": digest.hexdigest()}
+
+
+def run_shell(command, cwd):
+    done = subprocess.run(command, shell=True, cwd=str(cwd), capture_output=True, text=True)
+    return done.returncode, done.stdout + done.stderr
+
+
+def excerpt(output):
+    return output if len(output) <= 1500 else "…" + output[-1500:]
+
+
+def verify(alignment, repo):
+    problems = plan_problems(alignment, repo)
+    if problems:
+        return 4, {"status": "plan_invalid", "problems": problems}
+    automated = [ac for ac in alignment["acceptance"] if ac.get("check")]
+    state_before = worktree_state(repo)
+    results = []
+    workdir = Path(tempfile.mkdtemp(prefix="alignment-baseline-"))
+    baseline_dir = workdir / "tree"
+    try:
+        git(repo, "worktree", "add", "--detach", str(baseline_dir), alignment["baseline"])
+        setup = alignment.get("baseline_setup")
+        setup_result = None
+        if setup:
+            code, output = run_shell(setup, baseline_dir)
+            setup_result = {"command": setup, "exit": code, "output": excerpt(output)}
+        for ac in automated:
+            for rel in ac["check"].get("overlay", []):
+                source, target = repo / rel, baseline_dir / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+        for ac in automated:
+            check = ac["check"]
+            base_code, base_out = run_shell(check["run"], baseline_dir)
+            head_code, head_out = run_shell(check["run"], repo)
+            if ac["kind"] == "change":
+                expected = check["base_expect"]["output_contains"]
+                base_ok = base_code != 0 and expected in base_out
+            else:
+                base_ok = base_code == 0
+            head_ok = head_code == 0
+            results.append({
+                "id": ac["id"], "kind": ac["kind"], "covers": ac.get("covers"), "command": check["run"],
+                "baseline": {"exit": base_code, "as_expected": base_ok, "output": excerpt(base_out)},
+                "worktree": {"exit": head_code, "as_expected": head_ok, "output": excerpt(head_out)},
+                "passed": base_ok and head_ok,
+            })
+    finally:
+        git(repo, "worktree", "remove", "--force", str(baseline_dir), check=False)
+        shutil.rmtree(workdir, ignore_errors=True)
+    state_after = worktree_state(repo)
+    report = {
+        "baseline": alignment["baseline"],
+        "baseline_setup": setup_result,
+        "results": results,
+        "manual_not_machine_verified": [
+            {"id": ac["id"], "covers": ac.get("covers"), "method": ac["manual"].get("method")}
+            for ac in alignment["acceptance"] if ac.get("manual")
+        ],
+        "worktree_changed_by_checks": state_before["fingerprint"] != state_after["fingerprint"],
+        "worktree_before": state_before,
+        "worktree_after": state_after,
+    }
+    failed = [r["id"] for r in results if not r["passed"]]
+    if failed:
+        return 5, dict(report, status="verify_failed", failed=failed)
+    return 0, dict(report, status="verified")
+
+
+# ---------------------------------------------------------------- CLI
+
+
+def repo_root(path):
+    found = git(path, "rev-parse", "--show-toplevel", check=False)
+    if found.returncode:
+        raise ValueError(f"{path} 不在 git 仓库中")
+    return Path(found.stdout.strip())
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    answers = sub.add_parser("answers", help="校验原生提问调用与真实回答记录")
+    answers.add_argument("--session", type=Path, action="append", default=[], help="本聊天真实 Codex / Claude Code JSONL 日志，可重复")
+    answers.add_argument("--turn-id", help="不带 --plan 时指定回合；默认最新回合")
+    answers.add_argument("--answer", action="append", default=[], help="不带 --plan 时引用的实际用户回答原文片段，可重复")
+    answers.add_argument("--explanation", default="", help="卡片记录缺项时向用户交代的具体理由及决定出处")
+    answers.add_argument("--plan", type=Path, help="普通工作流：校验计划中所有出处引用")
+    answers.add_argument("--repo", type=Path, default=Path.cwd())
+    for name, text in (("plan", "校验计划 alignment 块的结构"), ("verify", "在基线与当前工作树上执行验收检查")):
+        command = sub.add_parser(name, help=text)
+        command.add_argument("--plan", type=Path, required=True)
+        command.add_argument("--repo", type=Path, default=Path.cwd())
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "answers":
+            if args.plan is None:
+                if len(args.session) != 1:
+                    raise ValueError("本次调用需要一份真实会话日志来源，或具体解释")
+                code, result = check_answers(load_records(args.session[0]), args.turn_id, args.explanation, args.answer)
+            else:
+                repo = repo_root(args.repo)
+                alignment = load_alignment(args.plan)
+                logs = list(args.session) or [Path(s["log"]) for s in alignment.get("sessions", []) if s.get("log")]
+                if not logs:
+                    raise ValueError("计划 sessions 与 --session 均未提供会话日志")
+                code, result = check_plan_answers(logs, alignment, repo, args.explanation)
+        elif args.command == "plan":
+            code, result = check_plan(load_alignment(args.plan), repo_root(args.repo))
+        else:
+            code, result = verify(load_alignment(args.plan), repo_root(args.repo))
+    except (OSError, ValueError, json.JSONDecodeError, subprocess.CalledProcessError, AttributeError, TypeError, KeyError) as error:
+        detail = error.stderr.strip() if isinstance(error, subprocess.CalledProcessError) else str(error)
+        result = {"status": "explanation_required" if args.command == "answers" else "error", "evidence_issue": detail}
+        code = 1
+        if args.command == "answers" and args.plan is None and args.explanation.strip():
+            code = 0
+            result.update(status="ready_by_explanation", explanation=args.explanation.strip())
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

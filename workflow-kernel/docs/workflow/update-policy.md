@@ -25,7 +25,7 @@ docs/workflow/team-loop-core.md
 docs/workflow/team-loop.md
 docs/workflow/team-loop-roles/**
 docs/workflow/update-policy.md
-scripts/codex-workflow/check_grillme.py
+scripts/codex-workflow/check_alignment.py
 ```
 
 它们使用 `replace-workflow`：目标文件存在时直接原地替换为新版包里的文件；目标文件缺失时直接创建。
@@ -51,7 +51,9 @@ docs/README.md
 
 只能替换 managed block 中的工作流内容，不能覆盖 block 外的目标项目内容。
 
-根入口的 managed block 完整采用源模板：触发条件、强制 Grill-me、当前回合持续 wait、普通工作流完整正文和知识库维护约定。安装与升级保留全部内嵌正文；`docs/workflow/` 保存对应专题副本，内嵌链接使用目标项目根目录相对路径。
+根入口的 managed block 完整采用源模板的精简入口：两种模式共用的 Grill-me / 当前回合持续 wait / 送审前记录校验、仅普通工作流的对齐门禁、工作流触发条件、导航和知识库维护约定。完整流程正文只保存在 `docs/workflow/`，入口链接使用目标项目根目录相对路径。从 0.5.x 升级时，用精简模板整体替换入口 managed block 中原有的内嵌全文；block 外的目标项目内容保持不变。
+
+从 0.5.x 升级还须删除 workflow-owned 的旧脚本 `scripts/codex-workflow/check_grillme.py`（`remove-workflow`），由 `scripts/codex-workflow/check_alignment.py` 取代。若目标项目在 managed block 之外仍引用 `check_grillme`，不要自动改写，在输出中列出这些位置作为人工迁移说明。新模板 `docs/architecture/glossary.md` 按 `create-if-missing` 创建。
 block 外的项目规则（包括角色、权限和 subagent 限制）原样保留；如有旧流程正文，只报告人工迁移说明。
 
 managed block 格式：

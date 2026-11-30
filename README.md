@@ -3,7 +3,7 @@
 > 中文优先 / English below.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
-[![Status](https://img.shields.io/badge/status-v0.5.1-blue.svg)](./CHANGELOG.md)
+[![Status](https://img.shields.io/badge/status-v0.6.0-blue.svg)](./CHANGELOG.md)
 
 ## 安装
 
@@ -28,23 +28,34 @@ Codex-teammode Workflow 为 **Codex** 和 **Claude Code** 提供可安装到项�
 
 ## 普通开发工作流
 
-**先计划，再实现。** 普通工作流完整正文直接写入 `AGENTS.md` / `CLAUDE.md`，工程方案送审和定稿前强制执行 **Grill-me**。关键取舍沿用有出处的既有决定，新增选择通过原生卡片确认；异步发卡后保持当前回合并实际 wait 到用户回答。主 agent 负责实现和验证，独立 evaluator 分别审查计划和实现，审查限于原要求及改动的直接影响。仅执行、仅规划或专项核验按用户指定的范围交付。
+**先对齐，再实现。** 你的构想、agent 的计划、实际的实现，落到同一种单位上：你按场景说清的术语、带出处的决策、你确认过的验收条件。每一步都留下脚本能核对的记录，而不是只靠 prompt 自觉。入口 `AGENTS.md` / `CLAUDE.md` 只保留硬规则、脚本门禁和导航，完整流程在 [`default-workflow.md`](./workflow-kernel/docs/workflow/default-workflow.md)。
 
-![普通开发：草案 → Grill-me → wait 回答 → 审查 → 实施](./assets/default-development.svg)
+![普通开发：草案 → Grill-me → 概念澄清 → 决策与验收确认 → 审查 → 实施 → 红绿校验 → 审查](./assets/default-development.svg)
 
-1. **形成草案。** 对照原要求、有效合同和当前实现，区分事实、已确认的决定和建议，按任务规模拟定方案。
-2. **强制完成 Grill-me。** 事实由主 agent 查证，明确决定和委托直接沿用并注明出处。新增关键取舍用原生卡片给出选项、影响和推荐；工具受限时说明原因并用文本选项。独立的问题同轮提交，发卡后在当前回合持续实际 wait；收到实际回答后写回同一份计划，再提交依赖前置决定的问题。
-3. **轻量核验计划。** 正式交付前，由新的只读 evaluator 对照原话、后续纠正和计划，核对遗漏、约束变化和关键决定的依据。主 agent 修正明确缺口、补查事实，真实歧义交用户确认。仅规划任务在计划交付后结束。
-4. **按授权实现。** 主 agent 回查原要求、后续纠正与修订计划，完成实现和实际接线，再运行直接相关的验证。
-5. **独立核验实现。** 由另一位新的只读 evaluator 对照原要求、修订计划、实际 diff、调用路径、验证证据和完成声明，检查漏做、越界实现及额外验收条件。主 agent 按原要求和直接影响核对审查发现，在授权内修复明确缺口，事实缺口补证，真实取舍交用户。
+1. **形成草案。** 对照原要求、有效合同和当前实现，区分事实、已确认的决定和建议。
+2. **强制完成 Grill-me。** 事实由主 agent 查证，明确决定和委托直接沿用并注明出处。新增关键取舍用原生卡片给出选项、影响和推荐；独立的问题同轮提交，发卡后在当前回合持续实际 wait，收到实际回答后再问依赖它的问题。
+3. **概念澄清。** 有歧义、并且不同理解会改变验收结果的术语，由你按具体场景判定「算 / 不算」，每个术语至少一正一反，写入 `docs/architecture/glossary.md`。只给抽象定义不算说清。
+4. **写决策和验收条件。** 每条决策附出处：你的原话、卡片回答、合同或明确委托。每条验收条件写明覆盖哪些决策、可观察的行为和类型：
+   - `change`：旧代码上检查必须失败，而且失败内容就是预期的那个分歧；新代码上必须通过。
+   - `preserve`：新旧代码上都必须通过，用来守住「不算」的场景。
+   - 写不成命令的（文档措辞、UI 观感、外部系统）标 `manual`，须你确认。
+5. **确认验收清单。** 送审前必经一轮卡片：你确认决策到验收条件的映射、颗粒度和每条检查命令。
+6. **脚本门禁，再轻量核验计划。** `check_alignment.py answers --plan` 核对计划里每条出处都逐字出自你本人发的消息或你在卡片上选定、填写的回答，卡片问题、agent 的话、工具输出都不算；出处必须是原话、卡片回答、合同或委托之一，不能留空；`plan` 核对每条决策都有验收条件覆盖、术语一正一反、清单已获确认。两项 ready 后，由新的只读 evaluator 判断脚本判断不了的部分：验收条件是否忠实于原话、有没有漏掉的歧义术语。仅规划任务在计划交付后结束。
+7. **按授权实现。** 先写验收检查，再实现。
+8. **红绿校验，再独立核验实现。** `check_alignment.py verify` 在临时 worktree 里检出基线跑一遍，在当前工作树再跑一遍：change 类须旧红新绿，preserve 类须两边都绿，manual 项单列为「未机器验证」。通过后，由另一位新的只读 evaluator 对照原要求、计划、实际 diff 和脚本结果，检查漏做和越界实现。
 
-例如，等待当前请求结束后退出和增加主动取消，对应不同交付范围。范围仍待决定时，主 agent 用 Grill-me 说明两种做法的行为和成本差异。
+例如「防止重复导入」。只说这一句，agent 可能把「用同一文件新建任务」也拦掉。概念澄清时你判定「同一任务重试 3 次」算重复、「同一文件新建任务」不算，于是计划里有两条验收：
 
-普通开发与 Team Loop 都区分 `review_phase: plan / implementation`（规划 / 实现）和 `review_kind: initial / recheck`（首次 / 复审）。关键规则、测试预期和审查发现都需要原始依据。复审只覆盖原问题、修复及直接影响，新阻塞项须说明与修复的因果关系；独立新增实现只审新增部分。达到原要求即收口。
+| 验收条件 | 类型 | 旧代码 | 新代码 |
+|---|---|---|---|
+| 同一任务重试 3 次只写入一份 | change | 失败，输出含「写入了 3 份」 | 通过 |
+| 同一文件新建任务仍能写入 | preserve | 通过 | 通过 |
 
-完整流程和 Review Request 见 [`default-workflow.md`](./workflow-kernel/docs/workflow/default-workflow.md)，核验角色见 [`independent-evaluator.md`](./workflow-kernel/docs/workflow/independent-evaluator.md)。
+计划默认落在 `docs/plans/active/<slug>.md`，机读部分是一个 `json alignment` 代码块，格式见 [`default-workflow.md`](./workflow-kernel/docs/workflow/default-workflow.md#计划文件与-alignment-块)。普通开发与 Team Loop 都区分 `review_phase: plan / implementation`（规划 / 实现）和 `review_kind: initial / recheck`（首次 / 复审）；复审只覆盖原问题、修复及直接影响，达到原要求即收口。核验角色见 [`independent-evaluator.md`](./workflow-kernel/docs/workflow/independent-evaluator.md)。
 
 ## Team Loop 工作流
+
+> **Team Loop 目前冻结。** 它沿用两种模式共用的 Grill-me、等待和送审前记录校验，未同步 v0.6 的概念澄清、验收条件和脚本门禁。
 
 **Leader 拆分任务，调度 agent 团队自动推进规划、实现、验收和返工。** 基本错误由团队在交付前处理；计划里由团队负责的验收条款全部通过后，Leader 把结果和证据交给人做最终验收。
 
@@ -83,11 +94,13 @@ Leader 派发时提供裁剪过的 `Context Bootstrap`，用 `Read Scope Ack` �
 ```text
 AGENTS.md                          # Codex / AGENTS.md-aware tools 入口
 CLAUDE.md                          # Claude Code 入口，与 AGENTS.md 同步
+scripts/codex-workflow/
+  check_alignment.py               # 记录、计划与红绿校验脚本
 docs/
   README.md                        # docs 入口地图
   workflow/                        # 普通开发、独立 evaluator、Team Loop、docs maintenance
   product/                         # 项目事实占位，需按目标仓库填写
-  architecture/                    # 架构占位，需按目标仓库填写
+  architecture/                    # 架构占位，需按目标仓库填写；glossary.md 存概念澄清后的术语
   handoff/                         # 跨会话 handoff
   plans/                           # active / completed plans
   evidence/                        # audit evidence
@@ -101,6 +114,7 @@ docs/
 
 - **workflow kernel**：按清单原地替换普通开发与 Team Loop 内核，移除精确列出的退役文件及其旧 `.new` 副本。
 - **mixed files**：`AGENTS.md`、`CLAUDE.md`、`docs/README.md` 只替换 `codex-teammode:managed` block，保留 block 外的目标项目规则。
+- **0.5.x → 0.6**：入口 managed block 换成精简版，旧 `scripts/codex-workflow/check_grillme.py` 被移除并由 `check_alignment.py` 取代；`docs/architecture/glossary.md` 仅在缺失时创建。block 外仍引用 `check_grillme` 的地方只列出，不自动改写。
 - **target facts**：`docs/product/*`、`docs/architecture/*`、`docs/handoff/*`、`docs/plans/*`、`docs/evidence/*` 永不自动覆盖。
 
 升级完成后，目标项目应写入 `docs/workflow/.codex-teammode-version`，用于记录版本和已安装文件 hash。后续升级会用这个 marker 做基线和报告，但 workflow kernel 仍按新版原地替换。
@@ -126,7 +140,7 @@ docs/
 
 ## 当前状态
 
-当前发布版本为 [v0.5.1](https://github.com/gdl1605/codex-teammode-workflow/releases/tag/v0.5.1)，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，README 提供中英双语入口，支持 Codex 和 Claude Code；其他工具可参考 AGENTS.md/CLAUDE.md 约定自行适配。
+当前版本为 v0.6.0，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，README 提供中英双语入口，支持 Codex 和 Claude Code；其他工具可参考 AGENTS.md/CLAUDE.md 约定自行适配。
 
 ## 贡献
 
@@ -171,21 +185,27 @@ The agent creates or merges the `docs/` **project wiki** during installation, wi
 
 ### Default Development At A Glance
 
-**Planning comes before implementation.** Open choices about implementation details or how much to deliver require **Grill-me** before plan delivery when they affect behavior, scope, cost, or acceptance. The main agent plans, implements, and verifies the change. Separate independent evaluators review the plan and the implementation against the original requirements and direct effects. Execution-only, plan-only, and standalone review requests follow the user's requested scope.
+**Align first, then implement.** Your intent, the agent's plan, and the implementation are expressed in the same units: terms you settled with concrete scenarios, sourced decisions, and acceptance criteria you confirmed. Each step leaves records a script can check instead of relying on prompt discipline alone. `AGENTS.md` / `CLAUDE.md` keep only hard rules, script gates, and navigation; the full procedure lives in [`default-workflow.md`](./workflow-kernel/docs/workflow/default-workflow.md).
 
-1. **Draft the plan.** Read the original request, governing contracts, and current implementation. Separate facts, confirmed decisions, and proposals. Match the plan's detail to the task.
-2. **Clarify with Grill-me.** Investigate facts and use existing decisions or explicit delegation. Present open choices that need a user decision in native question cards, with options, consequences, and a recommendation. Explain any tool restriction before falling back to text choices. Ask independent questions together, wait for actual answers before asking dependent questions, and record answers and sources in the same plan.
-3. **Review the plan.** Before delivery, a fresh read-only evaluator checks the plan against the user's original requirements and corrections for omissions, changed constraints, and the basis for key decisions. The main agent corrects confirmed gaps, investigates facts, and asks the user to settle genuine ambiguities. Plan-only work ends on delivery.
-4. **Implement within authorization.** Recheck the original request, corrections, and revised plan, then complete the implementation and its wiring and run directly relevant checks.
-5. **Review the implementation independently.** A different fresh read-only evaluator checks the original requirements, revised plan, actual diff, affected paths, validation evidence, and completion claims for omissions, work outside scope, and extra acceptance conditions. The main agent checks findings against the original requirements and direct effects, fixes confirmed gaps within authorization, investigates missing facts, and brings genuine choices back to the user.
+1. **Draft the plan.** Read the original request, governing contracts, and current implementation. Separate facts, confirmed decisions, and proposals.
+2. **Clarify with Grill-me.** Investigate facts and reuse existing decisions or explicit delegation. Present open choices in native question cards with options, consequences, and a recommendation. Ask independent questions together, keep the turn active and wait for actual answers, then ask dependent questions.
+3. **Clarify concepts.** For each ambiguous term whose meaning changes acceptance, you judge concrete scenarios as counting or not, with at least one of each. Terms go to `docs/architecture/glossary.md`.
+4. **Write decisions and acceptance criteria.** Every decision cites its source: your words, a card answer, a contract, or explicit delegation. Every acceptance criterion names the decisions it covers, an observable behavior, and a kind:
+   - `change`: the check must fail on the baseline with the predicted failure content, and pass on the new code.
+   - `preserve`: the check must pass on both, guarding the scenarios that do not count.
+   - Criteria that cannot be a command are `manual` and need your confirmation.
+5. **Confirm the acceptance list.** One native question round before review: you confirm the decision-to-criteria mapping, granularity, and each check command.
+6. **Script gates, then plan review.** `check_alignment.py answers --plan` requires every source to be a quote, contract, or delegation, and every quote to appear verbatim in your messages or in the answers you selected or typed on native cards (card questions, agent text, and tool output do not count). `plan` requires every decision to be covered, every term to have both verdicts, and the list to be confirmed. A fresh read-only evaluator then judges what scripts cannot: fidelity to your words and missed ambiguous terms. Plan-only work ends on delivery.
+7. **Implement within authorization.** Write the acceptance checks first, then the implementation.
+8. **Red/green verification, then implementation review.** `check_alignment.py verify` runs each check on the baseline commit in a temporary worktree and on the current worktree: `change` must go red to green, `preserve` must stay green, and manual items are listed as not machine-verified. Another fresh evaluator then checks the original requirements, plan, actual diff, and script results for omissions and work outside scope.
 
-For example, waiting for the current request to finish before exiting and adding active cancellation are different delivery scopes. If the choice is open, use Grill-me to explain the differences in behavior and cost.
+For example, "prevent duplicate imports" could also block a new job that reuses the same file. You judge that retrying the same job three times counts and a new job with the same file does not. The plan then holds a `change` criterion (three retries write one copy; on the old code the check fails with "wrote 3 copies") and a `preserve` criterion (a new job still writes; passes on both).
 
-Both development workflows distinguish `review_phase: plan / implementation` from `review_kind: initial / recheck`. Key rules, test expectations, and review findings need original evidence. Rechecks cover only the original findings, fixes, and their direct effects. A new blocking finding must explain its causal link to a fix. Review independent additions within their own scope and end when the original requirements are met.
-
-See [`default-workflow.md`](./workflow-kernel/docs/workflow/default-workflow.md) and [`independent-evaluator.md`](./workflow-kernel/docs/workflow/independent-evaluator.md).
+Both workflows distinguish `review_phase: plan / implementation` from `review_kind: initial / recheck`. Rechecks cover only the original findings, fixes, and their direct effects, and review ends when the original requirements are met. See [`default-workflow.md`](./workflow-kernel/docs/workflow/default-workflow.md) and [`independent-evaluator.md`](./workflow-kernel/docs/workflow/independent-evaluator.md).
 
 ### Team Loop At A Glance
+
+> **Team Loop is frozen for now.** It keeps the shared Grill-me, wait, and pre-review record-check rules and has not adopted the v0.6 concept clarification, acceptance criteria, or script gates.
 
 **The Leader splits the task across an agent team and automatically coordinates planning, implementation, and internal acceptance checks.** When a check finds a gap, the Leader sends it back for rework and a focused recheck. Once every acceptance criterion assigned to the team in the plan passes, the Leader hands the result and evidence to the user for final acceptance. The team handles basic errors before handoff.
 
@@ -203,7 +223,7 @@ See [`team-loop.md`](./workflow-kernel/docs/workflow/team-loop.md) for the dispa
 
 ### Updating An Existing Project
 
-Copy in the newer package and paste [`UPDATE_PROMPT.md`](./UPDATE_PROMPT.md). Updates replace the workflow kernel in place, remove the exact retired files listed in the [update manifest](./UPDATE_MANIFEST.md), and preserve the target project's facts.
+Copy in the newer package and paste [`UPDATE_PROMPT.md`](./UPDATE_PROMPT.md). Updates replace the workflow kernel in place, remove the exact retired files listed in the [update manifest](./UPDATE_MANIFEST.md), and preserve the target project's facts. Upgrading from 0.5.x slims the entry managed blocks, replaces `check_grillme.py` with `check_alignment.py`, and creates `docs/architecture/glossary.md` only when missing.
 
 ### Docs Review At A Glance
 

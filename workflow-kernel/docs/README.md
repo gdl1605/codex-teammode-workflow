@@ -1,8 +1,8 @@
 # docs 索引
 
-<!-- codex-teammode:managed:start scope=docs-index version=0.5.1 -->
+<!-- codex-teammode:managed:start scope=docs-index version=0.6.0 -->
 
-> 最后更新时间：2026-11-23
+> 最后更新时间：2026-11-30
 > 适用范围：整个 `docs/` 目录的阅读入口与分工说明
 > 本文主职责：告诉新线程先看什么、每份文档写什么、哪些内容只能去别处找
 > 推荐下一跳：`handoff/latest.md`
@@ -11,7 +11,7 @@
 
 本索引是项目资料地图，按任务读取，不要求全量读取。正常运行、恢复、排障及业务操作计划 / 报告产出沿项目原流程，不触发本包开发工作流。只有用户本轮明确要求机制变更或其工程方案，才适用普通开发的澄清和独立核验；Team Loop 还须用户本轮明确指定。
 
-普通工作流完整正文直接内嵌在项目根 `AGENTS.md` / `CLAUDE.md`。工程方案送审和定稿前强制完成 Grill-me；异步发卡后保持当前回合并实际 wait 到用户回答。下方专题链接用于定位同一份规则的对应章节。
+项目根 `AGENTS.md` / `CLAUDE.md` 只保留硬规则、脚本门禁和导航，完整流程在 `workflow/default-workflow.md`。工程方案送审和定稿前强制完成 Grill-me；异步发卡后保持当前回合并实际 wait 到用户回答。普通工作流在 Grill-me 之后还要做概念澄清、写带出处的决策和验收条件，并用 `scripts/codex-workflow/check_alignment.py` 校验；Team Loop 已冻结，未同步这套对齐门禁。
 
 1. `handoff/latest.md`
 2. `product/current-state.md`
@@ -33,6 +33,7 @@
 - 只想快速建立上下文：先看 `handoff/latest.md`，再看 `product/current-state.md`
 - 要确认顶层 IA 或底栏：先看 `architecture/ia-and-navigation.md`
 - 要确认跨域边界和合同：先看 `architecture/domain-boundaries.md`
+- 要确认项目术语的含义和边界：先看 `architecture/glossary.md`
 - 要改接口、状态或职责：沿项目现有规范索引（或领域边界文档）找到正式合同，再核对可执行定义、实际生产者 / 消费者和该范围的正式校验入口；规格及写回规则见 [文档维护](workflow/docs-maintenance.md#已确认规格接口合同与校验入口)
 - 要确认目录、服务、后端映射：先看 `architecture/system-map.md`
 - 用户明确要求机制变更或规划该变更：看 `workflow/default-workflow.md`；工程计划的未决关键取舍才 Grill-me，工程规划和实现分别核验；派发依据须回到用户原话，不用 agent 自拟计划触发
@@ -55,6 +56,9 @@
 - `architecture/ia-and-navigation.md`
   - 只写顶层 IA、底栏、角色专用后台、chrome 和真实生效层
   - 不写系统地图，不写路线图
+- `architecture/glossary.md`
+  - 只写普通工作流概念澄清确定的术语：定义、界定场景（算 / 不算）和用户回答出处
+  - 不写实现，不写计划
 - `architecture/domain-boundaries.md`
   - 只写最容易误判的跨域边界和合同
   - 不写系统目录，不写任务清单
@@ -68,7 +72,7 @@
   - 只写普通开发与 Team Loop 的文档归属、规格 / 接口合同 / 校验的衔接、更新节奏，以及 docs impact 微循环 / `$docs-review` 宏循环的分工
   - 不写产品事实正文
 - `workflow/default-workflow.md`
-  - 普通开发的需求追问、轻量规划核验、主 agent 实现、实现核验、Review Request 与缺口 / 争议回流；不要求 Team Loop 或新建 schema
+  - 普通开发的需求追问、概念澄清、决策与验收条件、`alignment` 计划格式与脚本门禁、轻量规划核验、主 agent 实现、实现核验、Review Request 与缺口 / 争议回流；其中 Grill-me 一节两种模式共用
 - `workflow/independent-evaluator.md`
   - 普通工作流与 Team Loop 共用的 fresh 只读核验原则、首次 / 复审边界和收口条件，分别对照原要求与计划 / 实际行为及声明，不以计划与实现互相自证；调度和回报对象沿各自工作流
 - `workflow/team-loop.md`
@@ -83,7 +87,7 @@
   - 放旧工作流升级到新版工作流时的覆盖 / 合并 / 永不覆盖策略
   - 不放产品事实，不替代 `UPDATE_MANIFEST.md`
 - `plans/active/`
-  - 放当前还在跑的计划工件；跨会话交接且无既有规格惯例时，在同一计划记录「已确认规格」，引用正式合同和适用校验
+  - 放当前还在跑的计划工件；普通工作流每次机制变更一份带 `json alignment` 块的计划；Team Loop 在跨会话交接且无既有规格惯例时，在同一计划记录「已确认规格」，引用正式合同和适用校验
 - `plans/completed/`
   - 放已经收口的计划工件
 - `plans/tech-debt.md`

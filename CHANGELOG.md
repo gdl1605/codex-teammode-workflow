@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+### Added
+
+- Ordinary-development alignment pipeline after Grill-me: concept clarification where the user judges concrete scenarios for each ambiguous term (at least one that counts and one that does not), recorded in `docs/architecture/glossary.md`; sourced decisions; acceptance criteria of kind `change` (red on the baseline with a declared failure signature, green on the worktree) or `preserve` (green on both); `manual` criteria only with user confirmation; and a mandatory native-question round confirming the decision-to-acceptance list.
+- `check_alignment.py` with `answers`, `plan`, and `verify` subcommands. `answers --plan` requires every quoted source in the plan's `json alignment` block to appear verbatim in human-written text (user messages and the answers the user selected or typed on native cards; question text, agent text, tool output, sub-agent and sidechain records, and compact summaries do not count; in plan mode, Codex messages starting with `<user_instructions>` / `<environment_context>` are also excluded, a prefix list not yet verified against real Codex logs). `plan` checks coverage and structure. `verify` runs each automated check on the baseline commit in a temporary worktree and on the current worktree, and reports whether the checks changed the worktree (tracked diff, full status, and untracked file contents). Plan sources must name exactly one non-empty `answer`, `contract`, or `delegation`.
+- Claude Code session-log support for the Grill-me record check, alongside Codex.
+- `docs/architecture/glossary.md` template (`create-if-missing`).
+
+### Changed
+
+- Slim the managed `AGENTS.md` / `CLAUDE.md` entries to hard rules, script gates, triggers, and navigation; the full procedure lives only in `docs/workflow/default-workflow.md`. The entry keeps the shared Grill-me, current-turn wait, and pre-review record-check rules for both modes.
+- Every ordinary-development mechanism change, including small ones, now has a plan file with a `json alignment` block; read-only planning writes it outside the repository and passes it with `--plan`.
+- The independent evaluator reads the script results first and judges only what scripts cannot: fidelity to the user's words, missed ambiguous terms, failure signatures, manual rationale, and behavior outside the confirmed criteria.
+- Team Loop is frozen: its own files are unchanged, it keeps the shared rules (running `check_alignment.py answers` without `--plan`, same semantics as before), and it has not adopted the alignment gates.
+
+### Removed
+
+- `check_grillme.py`, replaced by `check_alignment.py answers`. Upgrades remove the exact old script; target-owned references outside managed blocks are reported for manual migration.
+
 ## [0.5.1] - 2026-11-27
 
 ### Changed

@@ -1,6 +1,6 @@
 # docs Index Template
 
-<!-- codex-teammode:managed:start scope=docs-index version=0.5.0 -->
+<!-- codex-teammode:managed:start scope=docs-index version=0.6.0 -->
 
 > Last updated: TBD
 > Scope: target repo docs entry map
@@ -21,6 +21,11 @@ corrections, and plan before delivery. The main agent rechecks those sources bef
 implementation, then uses another fresh evaluator to review actual behavior and completion claims.
 Team Loop requires an explicit user prompt and uses the same two review stages, reporting only to Leader.
 Plan-only work ends on reviewed plan delivery without requiring Generator results or implementation evidence.
+In ordinary development, Grill-me is followed by concept clarification (the user judges concrete
+scenarios for each ambiguous term, recorded in `architecture/glossary.md`), sourced decisions, and
+user-confirmed acceptance criteria in a plan's `json alignment` block. `scripts/codex-workflow/check_alignment.py`
+checks quoted sources, plan structure, and red-on-baseline / green-on-worktree acceptance checks.
+Team Loop is frozen and has not adopted these alignment gates.
 Both stages distinguish initial review from recheck: finish the promised delivery before initial review,
 recheck only original findings and repair effects, keep unchanged reviewed work closed, and stop when
 the original requirements are met without clearing unrelated issues or optional suggestions.
@@ -56,7 +61,7 @@ acceptance, legal, or release state. Route those claims to their direct authorit
 
 ## Directory Responsibilities
 
-- `architecture/`: system map, information architecture, domain boundaries
+- `architecture/`: system map, information architecture, domain boundaries, glossary
 - `product/`: current state and active directions
 - `workflow/`: default development, independent evaluator, explicit Team Loop, role capsules, update policy, docs maintenance
 - `plans/`: active plans, completed plans, long-term debt

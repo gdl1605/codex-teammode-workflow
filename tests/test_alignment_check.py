@@ -1,0 +1,380 @@
+import importlib.util
+import io
+import json
+import subprocess
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+
+PATH = Path(__file__).resolve().parents[1] / "workflow-kernel/scripts/codex-workflow/check_alignment.py"
+SPEC = importlib.util.spec_from_file_location("check_alignment", PATH)
+CHECKER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(CHECKER)
+
+
+# ---------------------------------------------------------------- Codex fixtures
+
+
+def item(kind, **payload):
+    return {"type": kind, "payload": payload}
+
+
+START = item("event_msg", type="task_started", turn_id="current")
+QUESTION = item("response_item", type="function_call", name="functions.request_user_input_async", call_id="q")
+
+
+def codex_user(text):
+    return item("response_item", type="message", role="user", content=[{"text": text}])
+
+
+class CodexAnswersTests(unittest.TestCase):
+    """Former check_grillme cases: answers without --plan keeps the same semantics."""
+
+    def test_claiming_a_card_in_text_still_requires_explanation(self):
+        records = [START, item("response_item", type="message", role="assistant", content=[{"text": "Grill-me 卡片已发出 request_user_input_async"}])]
+        code, result = CHECKER.check_answers(records)
+        self.assertEqual(code, 1)
+        self.assertEqual(result["native_question_calls"], 0)
+
+    def test_missing_card_accepts_an_explicit_explanation_for_review(self):
+        code, result = CHECKER.check_answers([START], explanation="用户本轮已明确要求完整正文进 AGENTS，直接沿用该决定。")
+        self.assertEqual(code, 0)
+        self.assertEqual(result["status"], "ready_by_explanation")
+
+    def test_pending_question_keeps_waiting_even_with_an_explanation(self):
+        code, result = CHECKER.check_answers([START, QUESTION], explanation="已发送。")
+        self.assertEqual(code, 2)
+        self.assertEqual(result["status"], "waiting_for_answer_evidence")
+
+    def test_status_request_is_not_automatically_an_answer(self):
+        code, _ = CHECKER.check_answers([START, QUESTION, codex_user("第二轮卡片呢")])
+        self.assertEqual(code, 2)
+
+    def test_cited_real_answer_is_ready_for_semantic_review(self):
+        records = [START, QUESTION, item("response_item", type="function_call", name="clock.sleep"), codex_user("验收到生成成功")]
+        code, result = CHECKER.check_answers(records, answers=["验收到生成成功"])
+        self.assertEqual(code, 0)
+        self.assertEqual(result["status"], "ready_for_review")
+        self.assertEqual(result["rounds"][0]["wait_lines"], [3])
+
+    def test_next_round_requires_its_own_answer_evidence(self):
+        records = [START, QUESTION, codex_user("验收到生成成功"), QUESTION]
+        code, result = CHECKER.check_answers(records, answers=["验收到生成成功"])
+        self.assertEqual(code, 2)
+        self.assertEqual(len(result["rounds"]), 2)
+
+    def test_sync_card_output_counts_only_for_its_own_call(self):
+        sync = item("response_item", type="function_call", name="request_user_input", call_id="a")
+        other = item("response_item", type="function_call_output", call_id="b", output="验收到生成成功")
+        code, _ = CHECKER.check_answers([START, sync, other], answers=["验收到生成成功"])
+        self.assertEqual(code, 2)
+
+    def test_without_plan_keeps_former_user_message_semantics(self):
+        records = [START, QUESTION, codex_user("<user_instructions>验收到生成成功</user_instructions>")]
+        code, _ = CHECKER.check_answers(records, answers=["验收到生成成功"])
+        self.assertEqual(code, 0)
+
+    def test_plan_mode_drops_known_injected_prefixes(self):
+        records = [START, codex_user("<environment_context>cwd</environment_context>"), codex_user("真实回答")]
+        texts = [t for _, t in CHECKER.answer_texts(CHECKER.normalize(records, plan_mode=True)[1])]
+        self.assertEqual(texts, ["真实回答"])
+
+
+# ---------------------------------------------------------------- Claude Code fixtures
+
+
+def human(text, uuid="h"):
+    return {"type": "user", "uuid": uuid, "message": {"role": "user", "content": text}}
+
+
+def ask(call_id="toolu_1", question="【范围】是否包含长期记忆？"):
+    return {
+        "type": "assistant",
+        "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": call_id, "name": "AskUserQuestion", "input": {"questions": [{"question": question}]}},
+        ]},
+    }
+
+
+def card_answer(answer, call_id="toolu_1", question="【范围】是否包含长期记忆？"):
+    return {
+        "type": "user",
+        "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": call_id, "content": f'Your questions have been answered: "{question}"="{answer}".'},
+        ]},
+        "toolUseResult": {"questions": [{"question": question}], "answers": {question: answer}, "annotations": {}},
+    }
+
+
+def compact_summary(text):
+    return {"type": "user", "isCompactSummary": True, "message": {"role": "user", "content": text}}
+
+
+class ClaudeCodeAnswersTests(unittest.TestCase):
+    def test_card_answer_value_is_ready_for_review(self):
+        records = [human("规划一下"), ask(), card_answer("只做对齐管线（推荐）")]
+        code, result = CHECKER.check_answers(records, answers=["只做对齐管线"])
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["log_format"], "claude-code")
+
+    def test_unanswered_card_waits(self):
+        code, result = CHECKER.check_answers([human("规划一下"), ask()])
+        self.assertEqual(code, 2)
+        self.assertEqual(result["status"], "waiting_for_answer_evidence")
+
+    def test_turn_starts_at_latest_human_message(self):
+        records = [human("规划一下", "a"), ask(), card_answer("只做对齐管线（推荐）"), human("开始实施", "b")]
+        code, result = CHECKER.check_answers(records)
+        self.assertEqual(code, 1)
+        self.assertEqual(result["turn_id"], "b")
+
+    def test_question_text_is_not_an_answer(self):
+        texts = [t for _, t in CHECKER.answer_texts(CHECKER.normalize([ask(), card_answer("A")])[1])]
+        self.assertEqual(texts, ["A"])
+
+    def test_meta_compact_summary_and_sidechain_are_not_human_text(self):
+        sidechain = dict(human("子 agent 的提示词"), isSidechain=True)
+        records = [{"type": "user", "isMeta": True, "message": {"role": "user", "content": "子 agent 报告"}}, compact_summary("用户选择了 B"), sidechain]
+        self.assertEqual(CHECKER.answer_texts(CHECKER.normalize(records)[1]), [])
+
+
+# ---------------------------------------------------------------- plan fixtures
+
+
+def run(cmd, cwd):
+    subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, shell=isinstance(cmd, str))
+
+
+class Repo:
+    """Temp git repo: baseline keeps duplicates, the worktree dedups them."""
+
+    def __init__(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name)
+        run(["git", "init", "-q"], self.path)
+        run(["git", "config", "user.email", "t@example.com"], self.path)
+        run(["git", "config", "user.name", "t"], self.path)
+        (self.path / "lib.py").write_text("def dedup(xs):\n    return list(xs)\n")
+        (self.path / ".gitignore").write_text("__pycache__/\n")
+        run(["git", "add", "."], self.path)
+        run(["git", "commit", "-qm", "base"], self.path)
+        self.baseline = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.path, capture_output=True, text=True).stdout.strip()
+        (self.path / "lib.py").write_text("def dedup(xs):\n    return list(dict.fromkeys(xs))\n")
+        (self.path / "check_ac.py").write_text(
+            "import sys\nfrom lib import dedup\n"
+            "mode = sys.argv[1]\n"
+            "if mode == 'retry':\n    got = len(dedup([1, 1, 1]))\n    assert got == 1, f'DUP {got}'\n"
+            "else:\n    assert dedup([1, 2]) == [1, 2]\n"
+        )
+
+    def close(self):
+        self.tmp.cleanup()
+
+
+def alignment(baseline, **overrides):
+    data = {
+        "version": 1,
+        "baseline": baseline,
+        "terms": [{"id": "T1", "term": "重复导入", "definition": "同一任务重试的第二次写入",
+                   "scenarios": [{"case": "重试 3 次", "verdict": "算"}, {"case": "同文件新任务", "verdict": "不算"}],
+                   "source": {"answer": "只算重试"}}],
+        "decisions": [{"id": "D1", "text": "重试只保留一份", "source": {"answer": "只算重试"}}],
+        "acceptance_confirmed": {"answer": "清单没问题"},
+        "acceptance": [
+            {"id": "AC1", "covers": ["D1"], "kind": "change", "behavior": "重试 3 次只写一份",
+             "check": {"run": "python3 check_ac.py retry", "overlay": ["check_ac.py"], "base_expect": {"output_contains": "DUP 3"}}},
+            {"id": "AC2", "covers": ["D1"], "kind": "preserve", "behavior": "新任务仍能写入",
+             "check": {"run": "python3 check_ac.py new", "overlay": ["check_ac.py"]}},
+        ],
+    }
+    data.update(overrides)
+    return data
+
+
+def plan_file(directory, data):
+    path = Path(directory) / "plan.md"
+    path.write_text("# 计划\n\n```json alignment\n" + json.dumps({"alignment": data}, ensure_ascii=False) + "\n```\n", encoding="utf-8")
+    return path
+
+
+class PlanStructureTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo()
+
+    def tearDown(self):
+        self.repo.close()
+
+    def problems(self, **overrides):
+        data = alignment(self.repo.baseline)
+        data.update(overrides)
+        return CHECKER.plan_problems(data, self.repo.path)
+
+    def test_complete_plan_is_ready(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_uncovered_decision_is_rejected(self):
+        decisions = [{"id": "D1", "source": {"answer": "x"}}, {"id": "D2", "source": {"answer": "y"}}]
+        self.assertTrue(any("D2 没有被任何验收条件覆盖" in p for p in self.problems(decisions=decisions)))
+
+    def test_missing_acceptance_confirmation_is_rejected(self):
+        self.assertTrue(any("acceptance_confirmed" in p for p in self.problems(acceptance_confirmed={})))
+
+    def test_term_needs_both_verdicts(self):
+        terms = [{"id": "T1", "scenarios": [{"case": "重试", "verdict": "算"}], "source": {"answer": "x"}}]
+        self.assertTrue(any("T1" in p for p in self.problems(terms=terms)))
+
+    def test_change_check_needs_failure_signature(self):
+        acceptance = [{"id": "AC1", "covers": ["D1"], "kind": "change", "check": {"run": "true"}}]
+        self.assertTrue(any("output_contains" in p for p in self.problems(acceptance=acceptance)))
+
+    def test_manual_needs_user_approval(self):
+        acceptance = [{"id": "AC1", "covers": ["D1"], "kind": "change", "manual": {"reason": "UI", "method": "看截图"}}]
+        self.assertTrue(any("approved.answer" in p for p in self.problems(acceptance=acceptance)))
+
+    def test_empty_or_unknown_source_is_rejected(self):
+        for source in ({"answer": ""}, {"note": "agent 自己决定"}, {"answer": "x", "contract": "y"}, "只算重试"):
+            decisions = [{"id": "D1", "source": source}]
+            self.assertTrue(any("D1 的 source" in p for p in self.problems(decisions=decisions)), source)
+
+    def test_wrong_types_report_problems_instead_of_crashing(self):
+        acceptance = [{"id": "AC1", "covers": "D1", "kind": "change", "check": "pytest"}]
+        problems = self.problems(acceptance=acceptance)
+        self.assertTrue(any("covers" in p for p in problems))
+        self.assertTrue(any("check 须是对象" in p for p in problems))
+
+    def test_overlay_must_stay_inside_repo(self):
+        data = alignment(self.repo.baseline)
+        data["acceptance"][0]["check"]["overlay"] = ["../outside.py"]
+        self.assertTrue(any("overlay" in p for p in CHECKER.plan_problems(data, self.repo.path)))
+
+    def test_unknown_baseline_is_rejected(self):
+        self.assertTrue(any("baseline" in p for p in self.problems(baseline="0" * 40)))
+
+    def test_plan_requires_exactly_one_block(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "plan.md"
+            path.write_text("没有 alignment 块", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                CHECKER.load_alignment(path)
+
+
+class PlanAnswersTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo()
+        self.log = self.repo.path / "session.jsonl"
+
+    def tearDown(self):
+        self.repo.close()
+
+    def write_log(self, records):
+        self.log.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records), encoding="utf-8")
+
+    def check(self, data):
+        return CHECKER.check_plan_answers([self.log], data, self.repo.path)
+
+    def test_quotes_from_human_text_and_card_answers_pass(self):
+        self.write_log([human("只算重试，别的不算"), ask(), card_answer("清单没问题")])
+        code, result = self.check(alignment(self.repo.baseline))
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["status"], "ready_for_review")
+
+    def test_quote_taken_from_question_text_fails(self):
+        self.write_log([human("只算重试"), ask(question="清单没问题吗？"), card_answer("好")])
+        code, result = self.check(alignment(self.repo.baseline))
+        self.assertEqual(code, 3)
+        self.assertEqual(result["missing"][0]["id"], "acceptance_confirmed")
+
+    def test_quote_taken_from_compact_summary_fails(self):
+        self.write_log([compact_summary("用户说清单没问题"), human("只算重试"), ask(), card_answer("好")])
+        code, result = self.check(alignment(self.repo.baseline))
+        self.assertEqual(code, 3)
+
+    def test_empty_source_cannot_pass_answers(self):
+        self.write_log([human("只算重试"), ask(), card_answer("清单没问题")])
+        data = alignment(self.repo.baseline, decisions=[{"id": "D1", "source": {"answer": ""}}])
+        code, result = self.check(data)
+        self.assertEqual(code, 4)
+        self.assertEqual(result["status"], "plan_invalid")
+
+    def test_contract_source_needs_existing_anchor(self):
+        self.write_log([human("只算重试"), ask(), card_answer("清单没问题")])
+        data = alignment(self.repo.baseline, decisions=[{"id": "D1", "source": {"contract": "lib.py#def nothing"}}])
+        code, result = self.check(data)
+        self.assertEqual(code, 3)
+        self.assertEqual(result["missing"][0]["field"], "contract")
+
+    def test_pending_card_waits(self):
+        self.write_log([human("只算重试"), ask()])
+        code, _ = self.check(alignment(self.repo.baseline))
+        self.assertEqual(code, 2)
+
+
+class VerifyTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo()
+
+    def tearDown(self):
+        self.repo.close()
+
+    def test_change_is_red_on_baseline_and_preserve_stays_green(self):
+        code, result = CHECKER.verify(alignment(self.repo.baseline), self.repo.path)
+        self.assertEqual(code, 0, json.dumps(result, ensure_ascii=False, indent=2))
+        self.assertEqual([r["id"] for r in result["results"] if r["passed"]], ["AC1", "AC2"])
+        self.assertFalse(result["worktree_changed_by_checks"])
+        listed = subprocess.run(["git", "worktree", "list"], cwd=self.repo.path, capture_output=True, text=True).stdout
+        self.assertEqual(len(listed.strip().splitlines()), 1)
+
+    def test_check_that_edits_an_already_modified_file_is_reported(self):
+        data = alignment(self.repo.baseline)
+        data["acceptance"][1]["check"]["run"] = "python3 check_ac.py new && echo '# touched' >> lib.py"
+        code, result = CHECKER.verify(data, self.repo.path)
+        self.assertEqual(code, 0)
+        self.assertTrue(result["worktree_changed_by_checks"])
+
+    def test_red_with_unexpected_failure_content_is_not_accepted(self):
+        data = alignment(self.repo.baseline)
+        data["acceptance"][0]["check"]["base_expect"]["output_contains"] = "ModuleNotFoundError"
+        code, result = CHECKER.verify(data, self.repo.path)
+        self.assertEqual(code, 5)
+        self.assertEqual(result["failed"], ["AC1"])
+
+    def test_change_that_already_passes_on_baseline_fails(self):
+        data = alignment(self.repo.baseline)
+        data["acceptance"][0]["check"]["run"] = "python3 check_ac.py new"
+        code, result = CHECKER.verify(data, self.repo.path)
+        self.assertEqual(code, 5)
+
+    def test_manual_items_are_listed_not_counted(self):
+        data = alignment(self.repo.baseline)
+        data["acceptance"].append({"id": "AC3", "covers": ["D1"], "kind": "change", "behavior": "文案",
+                                   "manual": {"reason": "措辞", "method": "人工阅读", "approved": {"answer": "清单没问题"}}})
+        code, result = CHECKER.verify(data, self.repo.path)
+        self.assertEqual(code, 0)
+        self.assertEqual(result["manual_not_machine_verified"][0]["id"], "AC3")
+
+
+class CliTests(unittest.TestCase):
+    def test_plan_subcommand_reports_json(self):
+        repo = Repo()
+        try:
+            path = plan_file(repo.path, alignment(repo.baseline))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = CHECKER.main(["plan", "--plan", str(path), "--repo", str(repo.path)])
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(out.getvalue())["status"], "plan_ready")
+        finally:
+            repo.close()
+
+    def test_answers_without_session_keeps_explanation_path(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = CHECKER.main(["answers", "--explanation", "工具受限，决定出自用户原话"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue())["status"], "ready_by_explanation")
+
+
+if __name__ == "__main__":
+    unittest.main()

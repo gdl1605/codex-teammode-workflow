@@ -46,7 +46,7 @@ Everything outside the block belongs to the target project and must be preserved
 | `workflow-kernel/docs/README.md` | `docs/README.md` | `managed-block` |
 | `workflow-kernel/docs/workflow/docs-maintenance.md` | `docs/workflow/docs-maintenance.md` | `replace-workflow` |
 | `workflow-kernel/docs/workflow/default-workflow.md` | `docs/workflow/default-workflow.md` | `replace-workflow` |
-| `workflow-kernel/scripts/codex-workflow/check_grillme.py` | `scripts/codex-workflow/check_grillme.py` | `replace-workflow` |
+| `workflow-kernel/scripts/codex-workflow/check_alignment.py` | `scripts/codex-workflow/check_alignment.py` | `replace-workflow` |
 | `workflow-kernel/docs/workflow/independent-evaluator.md` | `docs/workflow/independent-evaluator.md` | `replace-workflow` |
 | `workflow-kernel/docs/workflow/team-loop-core.md` | `docs/workflow/team-loop-core.md` | `replace-workflow` |
 | `workflow-kernel/docs/workflow/team-loop.md` | `docs/workflow/team-loop.md` | `replace-workflow` |
@@ -61,6 +61,7 @@ Everything outside the block belongs to the target project and must be preserved
 | `docs-structure-template/docs/architecture/system-map.md` | `docs/architecture/system-map.md` | `create-if-missing` |
 | `docs-structure-template/docs/architecture/ia-and-navigation.md` | `docs/architecture/ia-and-navigation.md` | `create-if-missing` |
 | `docs-structure-template/docs/architecture/domain-boundaries.md` | `docs/architecture/domain-boundaries.md` | `create-if-missing` |
+| `docs-structure-template/docs/architecture/glossary.md` | `docs/architecture/glossary.md` | `create-if-missing` |
 | `docs-structure-template/docs/handoff/latest.md` | `docs/handoff/latest.md` | `create-if-missing` |
 | `docs-structure-template/docs/handoff/archive/README.md` | `docs/handoff/archive/README.md` | `create-if-missing` |
 | `docs-structure-template/docs/plans/tech-debt.md` | `docs/plans/tech-debt.md` | `create-if-missing` |
@@ -76,6 +77,7 @@ Drop their entries from `managed_files` and preserve all other files in those di
 
 | Target path | Strategy |
 |---|---|
+| `scripts/codex-workflow/check_grillme.py` | `remove-workflow` |
 | `workflow/audit-first.md` | `remove-workflow` |
 | `docs/planner/planner-system.md` | `remove-workflow` |
 | `docs/planner/planner-input-template.md` | `remove-workflow` |
@@ -85,8 +87,10 @@ Drop their entries from `managed_files` and preserve all other files in those di
 | `docs/workflow/session-startup.md` | `remove-workflow` |
 
 Replace the managed blocks in `AGENTS.md` and `CLAUDE.md` with the corresponding source blocks:
-workflow triggers, mandatory Grill-me and current-turn wait, the complete inline default-development
-procedure, and docs maintenance guidance. The matching topic copies stay in `docs/workflow/`;
+the slim 0.6 entry with shared Grill-me, current-turn wait, and pre-review record-check rules,
+ordinary-development alignment gates, workflow triggers, navigation, and docs maintenance guidance.
+Remove any previously inlined default-development procedure from the managed block; the full
+procedure lives only in `docs/workflow/`;
 `docs/README.md` remains the project docs index. Preserve all project-owned content
 outside managed blocks, including role, permission, and subagent restrictions. Report any obsolete
 workflow routing outside those blocks for manual migration.
