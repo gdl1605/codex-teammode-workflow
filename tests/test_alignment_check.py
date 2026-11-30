@@ -29,6 +29,13 @@ def codex_user(text):
     return item("response_item", type="message", role="user", content=[{"text": text}])
 
 
+def codex_card_reply(answer, question="卡片题目专属文字", call_id="q"):
+    reply = [{"questionItemId": json.dumps(["request_user_input_async", call_id, 0]),
+              "question": question, "answer": answer}]
+    return codex_user("<send_user_message_question_reply>\n" + json.dumps(reply, ensure_ascii=False)
+                      + "\n</send_user_message_question_reply>\n")
+
+
 class CodexAnswersTests(unittest.TestCase):
     """Former check_grillme cases: answers without --plan keeps the same semantics."""
 
@@ -309,6 +316,55 @@ class PlanAnswersTests(unittest.TestCase):
         self.write_log([human("只算重试"), ask()])
         code, _ = self.check(alignment(self.repo.baseline))
         self.assertEqual(code, 2)
+
+
+class CodexPlanProvenanceTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo()
+        self.log = self.repo.path / "session.jsonl"
+
+    def tearDown(self):
+        self.repo.close()
+
+    def check(self, records, data):
+        self.log.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records), encoding="utf-8")
+        return CHECKER.check_plan_answers([self.log], data, self.repo.path)
+
+    def test_codex_plan_rejects_card_question(self):
+        records = [START, codex_user("只算重试"), QUESTION, codex_card_reply("清单没问题")]
+        data = alignment(self.repo.baseline, decisions=[
+            {"id": "D1", "text": "诊断题目引用", "source": {"answer": "卡片题目专属文字"}},
+        ])
+        code, result = self.check(records, data)
+        self.assertEqual(code, 3, "CODEX_CARD_QUESTION_SOURCE_ACCEPTED")
+        self.assertEqual(result["status"], "quote_not_found")
+        self.assertEqual([m["id"] for m in result["missing"]], ["D1"])
+
+    def test_codex_plan_rejects_agents_context(self):
+        records = [START, codex_user("# AGENTS.md instructions for /tmp/project\n\n项目规则专属文字"),
+                   codex_user("只算重试"), QUESTION, codex_card_reply("清单没问题")]
+        data = alignment(self.repo.baseline, decisions=[
+            {"id": "D1", "text": "诊断注入引用", "source": {"answer": "项目规则专属文字"}},
+        ])
+        code, result = self.check(records, data)
+        self.assertEqual(code, 3, "CODEX_AGENTS_SOURCE_ACCEPTED")
+        self.assertEqual(result["status"], "quote_not_found")
+        self.assertEqual([m["id"] for m in result["missing"]], ["D1"])
+
+    def test_codex_plan_accepts_selected_and_typed_answers(self):
+        for answer in ("清单没问题", "清单没问题，补充：保留普通回答。\n继续执行。"):
+            with self.subTest(answer=answer):
+                records = [START, codex_user("只算重试"), QUESTION, codex_card_reply(answer)]
+                code, result = self.check(records, alignment(self.repo.baseline))
+                self.assertEqual(code, 0, result)
+                self.assertEqual(result["rounds"][0]["answer_lines"], [4])
+
+    def test_codex_plan_matches_reply_to_its_question(self):
+        records = [START, codex_user("只算重试"), QUESTION,
+                   codex_card_reply("清单没问题", call_id="other")]
+        code, result = self.check(records, alignment(self.repo.baseline))
+        self.assertEqual(code, 2, "CODEX_REPLY_MATCHED_ANOTHER_QUESTION")
+        self.assertEqual(result["status"], "waiting_for_answer_evidence")
 
 
 class VerifyTests(unittest.TestCase):

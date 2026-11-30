@@ -122,7 +122,7 @@ python3 scripts/codex-workflow/check_alignment.py answers --session <本聊天�
 
 Team Loop 使用上面的形式（不带 `--plan`）；普通工作流加 `--plan <计划文件>`，见[对齐门禁](#对齐门禁)。
 
-多轮回答使用多个 `--answer`。脚本按真实原生提问调用和后续回答原文核对每轮记录，并列出实际 wait 调用。只有人类作答文本可以作为回答：用户本人发的消息，以及用户在原生卡片上选定或填写的回答值；问题文本、agent 文字、其他工具输出、子 agent 回报（`isMeta` / `isSidechain`）和压缩续接摘要都不算。带 `--plan` 时还排除以 `<user_instructions>` / `<environment_context>` 开头的 Codex 注入消息；这两个前缀尚未用真实 Codex 日志核实，其他注入形式可能漏排。不带 `--plan` 时 Codex 日志的判定与原 `check_grillme.py` 完全相同。仍待回答时结果为 `waiting_for_answer_evidence`，主 agent 在当前回合继续 wait；收到答案后再运行记录校验。
+多轮回答使用多个 `--answer`。脚本按真实原生提问调用和后续回答原文核对每轮记录，并列出实际 wait 调用。只有人类作答文本可以作为回答：用户本人发的消息，以及用户在原生卡片上选定或填写的回答值；问题文本、agent 文字、其他工具输出、子 agent 回报（`isMeta` / `isSidechain`）和压缩续接摘要都不算。带 `--plan` 时，Codex 原生卡片的 `<send_user_message_question_reply>` 回传只提取每项 `answer` 值，并通过 `questionItemId` 对应原提问调用；同时排除以 `<user_instructions>` / `<environment_context>` / `# AGENTS.md instructions for ` 开头的注入消息。本机真实 Codex 日志已核实 AGENTS 注入及卡片回传格式。不带 `--plan` 时 Codex 日志的判定与原 `check_grillme.py` 完全相同。仍待回答时结果为 `waiting_for_answer_evidence`，主 agent 在当前回合继续 wait；收到答案后再运行记录校验。
 
 卡片记录缺项时，必须通过 `--explanation` 给出具体解释及决定出处，并在方案前向用户交代，例如本轮用户已经明确全部关键选择、相关明确委托，或实际工具限制。脚本输出 `ready_by_explanation` 后，evaluator 先独立核对解释及原始依据，再审查方案。`explanation_required` 要求补充上述解释或实际开展 Grill-me。
 

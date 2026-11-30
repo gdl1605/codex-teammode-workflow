@@ -19,7 +19,8 @@ from pathlib import Path
 
 
 QUESTION_TOOLS = {"request_user_input_async", "request_user_input", "AskUserQuestion"}
-CODEX_INJECTED_PREFIXES = ("<user_instructions>", "<environment_context>")
+CODEX_INJECTED_PREFIXES = ("<user_instructions>", "<environment_context>", "# AGENTS.md instructions for ")
+CODEX_CARD_REPLY = re.compile(r"<send_user_message_question_reply>\s*(.*?)\s*</send_user_message_question_reply>", re.S)
 SYSTEM_TAG = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 BLOCK = re.compile(r"```json[ \t]+alignment[ \t]*\n(.*?)\n```", re.S)
 
@@ -49,11 +50,11 @@ def codex_text(payload):
     )
 
 
-def codex_events(records, exclude_injected=False):
+def codex_events(records, plan_mode=False):
     """Normalize a Codex log into (line, kind, data) events and turn boundaries.
 
-    exclude_injected (plan mode only) drops role=user messages that start with known
-    injected-context prefixes. The prefixes are not yet verified against real Codex logs.
+    Plan mode drops known injected contexts and extracts native-card answer values,
+    associated with their question call. Other calls keep the former message semantics.
     """
     events, turns = [], []
     for line, record in enumerate(records, 1):
@@ -72,7 +73,14 @@ def codex_events(records, exclude_injected=False):
                 events.append((line, "wait", {}))
         elif kind == "message" and payload.get("role") == "user":
             text = codex_text(payload)
-            if not (exclude_injected and text.lstrip().startswith(CODEX_INJECTED_PREFIXES)):
+            if plan_mode and text.lstrip().startswith(CODEX_INJECTED_PREFIXES):
+                continue
+            reply = CODEX_CARD_REPLY.fullmatch(text.strip()) if plan_mode else None
+            if reply:
+                for response in json.loads(reply.group(1)):
+                    _, call_id, _ = json.loads(response["questionItemId"])
+                    events.append((line, "card_answer", {"call_id": call_id, "values": [response["answer"]]}))
+            else:
                 events.append((line, "human", {"text": text}))
         elif kind == "function_call_output":
             events.append((line, "tool_output", {"call_id": payload.get("call_id"), "text": payload.get("output", "")}))

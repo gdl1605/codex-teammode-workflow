@@ -1,6 +1,6 @@
 # AGENTS.md
 
-<!-- codex-teammode:managed:start scope=agent-entry version=0.6.0 -->
+<!-- codex-teammode:managed:start scope=agent-entry version=0.6.1 -->
 
 ## 强制执行要求
 

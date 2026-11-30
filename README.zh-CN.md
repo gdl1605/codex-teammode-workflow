@@ -127,7 +127,7 @@ docs/
 
 ## 当前状态
 
-当前版本为 v0.6.0，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，支持 Codex 和 Claude Code。
+当前版本为 v0.6.1，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，支持 Codex 和 Claude Code。
 
 ## 贡献
 

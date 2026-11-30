@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-30
+
+### Fixed
+
+- Extract Codex native-card `answer` values and associate them with their `questionItemId` call in `answers --plan`, keeping the echoed question outside human source text.
+- Exclude the real Codex `# AGENTS.md instructions for ` context envelope from plan sources. Preserve the existing ordinary `answers` behavior and Claude Code parsing.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
