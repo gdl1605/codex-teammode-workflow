@@ -1,6 +1,6 @@
 # docs 索引
 
-<!-- codex-teammode:managed:start scope=docs-index version=0.7.0 -->
+<!-- codex-teammode:managed:start scope=docs-index version=0.7.1 -->
 
 > 最后更新时间：2026-12-15
 > 适用范围：整个 `docs/` 目录的阅读入口与分工说明
@@ -11,7 +11,7 @@
 
 本索引是项目资料地图，按任务读取，不要求全量读取。正常运行、恢复、排障及业务操作计划 / 报告产出沿项目原流程，不触发本包开发工作流。只有用户本轮明确要求机制变更或其工程方案，才适用普通开发的澄清和独立核验；Team Loop 还须用户本轮明确指定。
 
-项目根 `AGENTS.md` / `CLAUDE.md` 只保留硬规则、脚本门禁和导航，完整流程在 `workflow/default-workflow.md`。工程方案送审和定稿前强制完成 Grill-me；异步发卡后保持当前回合并实际 wait 到用户回答。普通工作流在 Grill-me 之后还要做概念澄清、写带出处的决策和验收条件，并用 `scripts/codex-workflow/check_alignment.py` 校验；普通流程的规划和实现首审由两位 evaluator 并行核对要求与隐含前提。主 Agent 用 `review start` 记录原有改动，用 `review inventory` 列出原件位置，按 `review coverage` 核实两份原始回报和待补位置。Team Loop 沿用冻结版本。
+项目根 `AGENTS.md` / `CLAUDE.md` 只保留硬规则、脚本门禁和导航，完整流程在 `workflow/default-workflow.md`。工程方案送审和定稿前强制完成 Grill-me；异步发卡后保持当前回合并实际 wait 到用户回答。普通工作流在 Grill-me 之后还要做概念澄清、写带出处的决策和验收条件，并用 `scripts/codex-workflow/check_alignment.py` 校验；普通流程的规划和实现首审由两位 evaluator 并行核对要求与隐含前提。主 Agent 用 `review start` 记录原有改动，用 `review inventory` 列出原件位置，按 `review coverage` 核实两份原始回报和待补位置。Codex 的模型分工见[并行派发和核对](workflow/default-workflow.md#并行派发和核对)，其他宿主使用各自默认模型。Team Loop 沿用冻结版本。
 
 1. `handoff/latest.md`
 2. `product/current-state.md`

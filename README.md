@@ -3,7 +3,7 @@
 > 中文优先 / English below.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
-[![Status](https://img.shields.io/badge/status-v0.7.0-blue.svg)](./CHANGELOG.md)
+[![Status](https://img.shields.io/badge/status-v0.7.1-blue.svg)](./CHANGELOG.md)
 
 ## 安装
 
@@ -43,6 +43,8 @@ Codex-teammode Workflow 为 **Codex** 和 **Claude Code** 提供可安装到项�
 6. **核对记录与计划。** `check_alignment.py answers --plan` 核对原话、实际回答、委托和合同出处。`plan` 核对决策覆盖、术语的正反场景及每条验收的确认记录。两项 ready 后，`review inventory` 从方案原文列出位置。两位全新上下文的只读 evaluator 并行工作，一位核对需求与验收，另一位逐条件反查隐含前提。主 Agent 用 `review coverage` 核对两份原始回报并补查遗漏。仅规划任务在计划交付后结束。
 7. **按授权实现。** 先用 `review start` 记录已有改动，写验收检查，再实现。
 8. **红绿校验，再独立核验实现。** `check_alignment.py verify` 在临时 worktree 里检出基线跑一遍，在当前工作树再跑一遍：change 类须旧红新绿，preserve 类须两边都绿，manual 项单列为「未机器验证」。通过后，按实际变更再次并行审查。清单保留各类文件的改动片段，Python 还会拆出复合判断中的独立条件。
+
+Codex 在规划、实现和定向复审中让 `general` 使用 `gpt-6.1-sol`，`specialist` 使用 `gpt-6.2-sol`。其他宿主沿用默认模型。回执按子线程列出约定、派发和启动型号，差异仅作提示。
 
 [查看并行审查与补查流程](./workflow-kernel/docs/workflow/default-workflow.md#双人独立审查与补查仅普通工作流)。已知限制随对应验收卡展示，审查新发现的限制当场说明。脚本检查位置覆盖，主 Agent 另核业务依据。
 
@@ -142,7 +144,7 @@ docs/
 
 ## 当前状态
 
-当前版本为 v0.7.0，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，README 提供中英双语入口，支持 Codex 和 Claude Code。其他工具可参考 AGENTS.md/CLAUDE.md 约定自行适配。
+当前版本为 v0.7.1，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，README 提供中英双语入口，支持 Codex 和 Claude Code。其他工具可参考 AGENTS.md/CLAUDE.md 约定自行适配。
 
 ## 贡献
 
@@ -197,7 +199,7 @@ The agent creates or merges the `docs/` **project wiki** during installation, wi
    - `preserve`: the check must pass on both, guarding the scenarios that do not count.
    - Criteria that cannot be a command are `manual` and need your confirmation.
 5. **Review one criterion per card.** Each card shows the decision, expected outcome and check, followed by a plain-language example. Submit the group once. The first option is the recommendation, so you only need to specify exceptions. The agent applies clear instructions directly and follows up on open choices.
-6. **Check the records and review the plan.** `check_alignment.py answers --plan` checks contract references and matches quotes to your messages or submitted answers. `plan` checks decision coverage, both verdicts for each term and the approval source for each criterion. Two independent read-only evaluators work in parallel. One follows the user requirements. The other challenges each consequential condition in the source inventory. Plan-only work ends on delivery.
+6. **Check the records and review the plan.** `check_alignment.py answers --plan` checks contract references and matches quotes to your messages or submitted answers. `plan` checks decision coverage, both verdicts for each term and the approval source for each criterion. Two independent read-only evaluators work in parallel. Codex assigns `gpt-6.1-sol` to the general reviewer and `gpt-6.2-sol` to the specialist who challenges decision conditions. The same assignments apply during implementation and targeted rechecks. Other hosts use their defaults. Plan-only work ends on delivery.
 7. **Implement within authorization.** Record existing edits with `review start`, write the acceptance checks, then implement.
 8. **Verify and review the implementation.** `verify` runs the automated checks against the baseline and current tree and lists manual checks separately. `review inventory` enumerates the changes and individual Python predicates for the two reviewers. At each review, `review coverage` reconciles both original reports with the inventory. The main agent resolves gaps and judges the evidence.
 

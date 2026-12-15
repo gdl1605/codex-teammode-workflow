@@ -612,7 +612,54 @@ class ReviewTests(unittest.TestCase):
         (self.root / "lib.py").write_text("def eligible(x):\n    return x.ready\n")
         self.assertTrue(self.coverage(general, special, expected=1)["changed"])
 
-    def test_review_coverage_claude_transcript(self):
+    def test_review_models_codex(self):
+        inv = self.review("inventory", "--phase", "plan")
+        self.reports(inv)
+        general = self.reply("general", [dict(ids=inv["general"], basis="request", effect="matches")])
+        specialist = self.reply("specialist", [dict(ids=[p["id"] for p in inv["items"]],
+                                condition="same task", basis="user", effect="dedup", contrast="new task", level="static")])
+        records = CHECKER.load_records(self.parent)
+        models = {"general": "gpt-6.1-sol", "specialist": "gpt-6.2-sol"}
+        starts, calls = {}, {}
+        for record in list(records[1:]):
+            event = record["payload"]["item"]
+            if event["kind"] == "started":
+                role = event["agent_thread_id"]
+                starts[role] = event
+                event.update(id="call-" + role, model=models[role])
+                calls[role] = item("response_item", type="function_call", name="spawn_agent",
+                                   call_id=event["id"], arguments=json.dumps({"model": models[role]}))
+                records.insert(1, calls[role])
+
+        def receipt():
+            self.write_records(self.parent, records)
+            result = self.coverage(general, specialist)
+            self.assertEqual(result["status"], "review_covered")
+            self.assertEqual(result["issues"], [])
+            self.assertIn("models", result, "REVIEW_MODELS_MISSING")
+            return result["models"]
+
+        result = receipt()
+        for role, model in models.items():
+            self.assertEqual(result[role], dict(role=role, expected=model, requested=model,
+                                                actual=model, status="match"))
+        starts["specialist"]["model"] = models["general"]
+        self.assertEqual(receipt()["specialist"]["status"], "mismatch")
+        del starts["specialist"]["model"]
+        self.assertEqual(receipt()["specialist"]["status"], "unknown")
+        calls["general"]["payload"]["arguments"] = json.dumps({"model": models["specialist"]})
+        self.assertEqual(receipt()["general"]["status"], "mismatch")
+        calls["general"]["payload"]["arguments"] = "{}"
+        row = receipt()["general"]
+        self.assertEqual(row["actual"], models["general"])
+        self.assertIsNone(row["requested"])
+        self.assertEqual(row["status"], "unknown")
+        self.reply("specialist", [])
+        gap = self.coverage(general, specialist, expected=1)
+        self.assertEqual(gap["status"], "review_incomplete")
+        self.assertTrue(gap["missing"]["specialist"])
+
+    def claude_reports(self):
         inv = self.review("inventory", "--phase", "plan")
         self.inventory.write_text(json.dumps(inv))
         children = self.parent.with_suffix("") / "subagents"
@@ -629,6 +676,15 @@ class ReviewTests(unittest.TestCase):
             self.write_records(paths[-1], [dict(type="assistant", agentId=role, sessionId="parent",
                                   isSidechain=True, message=dict(role="assistant", stop_reason="end_turn",
                                   content=[dict(type="text", text=content)]))])
+        return paths
+
+    def test_review_models_claude(self):
+        result = self.coverage(*self.claude_reports())
+        self.assertEqual(result["status"], "review_covered")
+        self.assertNotIn("models", result)
+
+    def test_review_coverage_claude_transcript(self):
+        paths = self.claude_reports()
         self.assertEqual(self.coverage(*paths)["status"], "review_covered")
         original = self.plan.read_text()
         self.plan.write_text(original.replace("check_ac.py new", "check_ac.py retry"))

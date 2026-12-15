@@ -27,6 +27,7 @@ Install and adapt Codex-teammode Workflow so this target project can use the sam
 
 ## Hard Rules
 
+- Preserve the ordinary Codex dispatch settings. Pass `fork_turns="none"` and `model="gpt-6.1-sol"` for `general` or `model="gpt-6.2-sol"` for `specialist`, including targeted rechecks. Let other hosts select their default models. Keep model comparisons diagnostic.
 - Ordinary development uses two fresh read-only evaluators in parallel for each initial review, one checking the user request and one tracing actual decision conditions. Preserve `review start` before implementation edits, `review inventory` before dispatch, and `review coverage` on the original replies before closure. Keep targeted rechecks and Team Loop routing separate.
 
 - Do not blindly overwrite existing target repo files.

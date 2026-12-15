@@ -283,7 +283,14 @@ python3 "$S" review inventory --phase implementation --plan "$P" --start "$R/sta
 
 ### 并行派发和核对
 
-每阶段首次审查并行派两位只读 evaluator，分别使用全新上下文，支持时设置 `fork_turns=none`。两位先独立交原文，主 Agent 再合并。受宿主或授权限制时如实说明实际分工、来源缺口和影响。Team Loop 保留原有单独的调度与回报约定。
+每阶段首次审查并行派两位只读 evaluator，分别使用全新上下文。两位先独立交原文，主 Agent 再合并。受宿主或授权限制时如实说明实际分工、来源缺口和影响。Team Loop 保留原有单独的调度与回报约定。
+
+**模型由主 Agent 在派发时设置。** Codex 的普通规划首审、实现首审、补查新线程及定向复审都按下表给 `spawn_agent` 显式传参。首审两次调用各自附上该角色的任务。单角色复审只派所需角色。原线程补充回报时沿用当前会话。其他宿主省略模型覆盖参数，使用各自默认模型。各宿主的推理强度沿用宿主设置。
+
+| 角色 | Codex 新派发的参数 |
+|---|---|
+| 普通审查 `general` | `fork_turns="none"`、`model="gpt-6.1-sol"` |
+| 专项审查 `specialist` | `fork_turns="none"`、`model="gpt-6.2-sol"` |
 
 | 角色 | 收到的材料 | 回报内容 |
 |---|---|---|
@@ -300,6 +307,8 @@ python3 "$S" review coverage --plan "$P" --inventory "$LIST" --session "$PARENT"
 2. `review_covered` 表示规定位置有记录。单看 `limited` 待补事实和 `excluded` 排除项，核实声称“仅用于展示”的值是否实际参与筛选。两份都齐也要核对业务预期来源、对照是否隔离变量、跳过分支及其影响。覆盖和业务判断分别报告。
 3. 回到原始依据处理不同意见。保留确有依据的限制。真实材料与推导分列。补证沿已有授权，事实受限时说明影响，继续独立工作。主 Agent 报告两位各自用时、首位开始至最后结束的实际墙钟和补查用时。问题数量与耗时仅作观察。
 4. 修复前另存 `review start`，修复后用 `review inventory --kind recheck --issue 原问题编号 --role specialist --start 修复前记录 --phase implementation --plan 计划`。规划修复用 `--phase plan`。按直接影响选 `general`、`specialist` 或 `both`，可重复 `--issue`。新上下文仅收原问题、修复及直接影响。复审回报引用问题编号和相应位置，按同一 `coverage` 入口核对所派角色。
+
+**模型对照只作诊断。** Codex 的 `review coverage` 按有效子线程在 `models` 中列出 `role`、角色约定 `expected`、派发实参 `requested` 和实际启动值 `actual`。启动事件的 `id` 对应 `spawn_agent.call_id`。已观测值与约定有差异时标为 `mismatch`，其余记录齐全且一致时为 `match`，记录缺项时为 `unknown`。向用户说明差异或缺项。审查覆盖、来源、补查和退出码沿用上面的判据。
 
 Codex 从主会话派发和完成事件关联子线程，读取子线程助手最终消息。Claude Code 读取同一主会话目录的 `<sessionId>/subagents/agent-<agentId>.jsonl`，核对子会话身份和最终文本或交回消息。宿主原始日志受限时，列出可见的真实回报与待补来源。保留独立核实程度，主 Agent 摘要仅用于合并。
 

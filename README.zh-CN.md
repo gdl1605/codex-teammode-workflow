@@ -39,6 +39,8 @@ Codex-teammode Workflow 为 **Codex** 和 **Claude Code** 提供可安装到项�
 7. **按授权实现。** 先用 `review start` 记录已有改动，写验收检查，再实现。
 8. **红绿校验，再独立核验实现。** `check_alignment.py verify` 在临时 worktree 里检出基线跑一遍，在当前工作树再跑一遍：change 类须旧红新绿，preserve 类须两边都绿，manual 项单列为「未机器验证」。通过后，按实际变更再次并行审查。清单保留各类文件的改动片段，Python 还会拆出复合判断中的独立条件。
 
+Codex 在规划、实现和定向复审中让 `general` 使用 `gpt-6.1-sol`，`specialist` 使用 `gpt-6.2-sol`。其他宿主沿用默认模型。回执按子线程列出约定、派发和启动型号，差异仅作提示。
+
 [查看并行审查与补查流程](./workflow-kernel/docs/workflow/default-workflow.md#双人独立审查与补查仅普通工作流)。已知限制随对应验收卡展示，审查新发现的限制当场说明。脚本检查位置覆盖，主 Agent 另核业务依据。
 
 例如「防止重复导入」。只说这一句，agent 可能把「用同一文件新建任务」也拦掉。概念澄清时你判定「同一任务重试 3 次」算重复、「同一文件新建任务」不算，于是计划里有两条验收：
@@ -129,7 +131,7 @@ docs/
 
 ## 当前状态
 
-当前版本为 v0.7.0，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，支持 Codex 和 Claude Code。
+当前版本为 v0.7.1，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，支持 Codex 和 Claude Code。
 
 ## 贡献
 

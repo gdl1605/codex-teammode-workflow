@@ -1,6 +1,6 @@
 # docs Index Template
 
-<!-- codex-teammode:managed:start scope=docs-index version=0.7.0 -->
+<!-- codex-teammode:managed:start scope=docs-index version=0.7.1 -->
 
 > Last updated: TBD
 > Scope: target repo docs entry map
@@ -17,6 +17,7 @@ no-review instructions take precedence. Existing business planner / reviewer / O
 For an authorized mechanism change, default development traces consequential choices before formal
 plan delivery, including plan-only tasks, and clarifies unconfirmed choices through native
 question cards and actual user answers. Each initial review uses two independent read-only evaluators in parallel.
+Codex assigns `gpt-6.1-sol` to `general` and `gpt-6.2-sol` to `specialist`. Other hosts use their defaults.
 One traces user requirements and the other challenges assumptions in the original material.
 The main agent records starting edits with `review start`, enumerates targets with `review inventory`
 and reconciles both original responses with `review coverage` at each stage.

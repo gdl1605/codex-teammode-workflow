@@ -1,9 +1,7 @@
-# v0.7.0
+# v0.7.1
 
-普通开发的规划与实现首审均由两位独立审查员并行完成。一位对照原要求检查交付，另一位从结果倒查哪些条件会让任务跳过、等待或提前结束。
+Codex 普通工作流按审查职责分配模型。核对需求的 `general` 使用 `gpt-6.1-sol`，反查隐含前提的 `specialist` 使用 `gpt-6.2-sol`。规划、实现与定向复审沿用这组分工。其他宿主采用各自的默认模型，推理强度沿用宿主设置。
 
-例如用户确认按任务标识去重，程序却额外要求日期相同。专项审查员需要交代日期限制的依据，说明同一任务只改变日期会发生什么。已知限制随验收卡说明，新发现的限制在审查时向用户报告。
+`review coverage` 为每个 Codex 子线程分别列出角色约定、调用实参和启动型号。差异或记录缺项只提示，原有审查覆盖与退出码规则保持原样。Team Loop 沿用原有模型策略。
 
-`review start` 留存起始改动，`review inventory` 从方案和实际变更列位置，`review coverage` 核对两份原始回报与遗漏。复审聚焦修复及直接影响。主 Agent 负责判断证据能否支撑业务结论。Team Loop 保留原流程。
-
-[普通审查流程](./workflow-kernel/docs/workflow/default-workflow.md#双人独立审查与补查仅普通工作流) · [回报格式](./workflow-kernel/docs/workflow/independent-evaluator.md#普通工作流的逐项回报) · [本地升级](./UPDATE_PROMPT.md)
+[派发和回执说明](./workflow-kernel/docs/workflow/default-workflow.md#并行派发和核对) · [本地升级](./UPDATE_PROMPT.md)

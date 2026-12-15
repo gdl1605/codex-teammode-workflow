@@ -710,6 +710,35 @@ def review_inventory(repo, plan, phase, kind="initial", start=None, issues=(), r
 REVIEW_BLOCK = re.compile(r"```json[ \t]+review[ \t]*\n(.*?)\n```", re.S)
 
 
+CODEX_REVIEW_MODELS = {"general": "gpt-6.1-sol", "specialist": "gpt-6.2-sol"}
+
+
+def codex_model_report(role, started, records):
+    """Report policy, explicit spawn argument and host observation independently."""
+    expected = CODEX_REVIEW_MODELS[role]
+    requested = None
+    actual = started.get("model")
+    call_id = started.get("id")
+    for record in records:
+        p = record.get("payload", {})
+        if (call_id and record.get("type") == "response_item" and p.get("type") == "function_call"
+                and p.get("call_id") == call_id and tool_name(p.get("name")) == "spawn_agent"):
+            try:
+                args = json.loads(p.get("arguments", ""))
+            except (TypeError, ValueError):
+                break
+            if isinstance(args, dict):
+                requested = args.get("model")
+            break
+    if any(value and value != expected for value in (requested, actual)):
+        status = "mismatch"
+    elif requested and actual:
+        status = "match"
+    else:
+        status = "unknown"
+    return dict(role=role, expected=expected, requested=requested, actual=actual, status=status)
+
+
 def original_replies(parent, records, child):
     """Read final responses from the child, never excerpts in the main conversation."""
     logs = load_records(child)
@@ -720,20 +749,20 @@ def original_replies(parent, records, child):
         agent = meta["id"]
         if spawn["parent_thread_id"] != root["id"] or agent == root["id"]:
             raise ValueError("子线程归属与本次主会话有差异")
-        events = set()
+        events = {}
         for record in records:
             p = record.get("payload", {})
             event = p.get("item") or {}
             if (record.get("type") == "event_msg" and p.get("type") == "item_completed"
                     and p.get("thread_id") == root["id"] and event.get("type") == "SubAgentActivity"
                     and event.get("agent_thread_id") == agent and event.get("agent_path") == spawn["agent_path"]):
-                events.add(event.get("kind"))
-        if not {"started", "completed"} <= events:
+                events[event.get("kind")] = event
+        if not {"started", "completed"} <= events.keys():
             raise ValueError("主会话缺少对应派发或完成记录")
         replies = [codex_text(p) for r in logs if r.get("type") == "response_item"
                    for p in [r["payload"]] if p.get("type") == "message" and p.get("role") == "assistant"
                    and p.get("phase") == "final_answer" and p.get("status", "completed") == "completed"]
-        return agent, replies
+        return agent, replies, events["started"]
 
     # Claude Code stores a child transcript under <session>/subagents/agent-<id>.jsonl.
     agent = child.stem.removeprefix("agent-")
@@ -751,7 +780,7 @@ def original_replies(parent, records, child):
                 replies.append(part["input"]["message"])
             elif part.get("type") == "text" and message.get("stop_reason") == "end_turn":
                 replies.append(part["text"])
-    return agent, replies
+    return agent, replies, None
 
 
 def review_coverage(repo, plan, inventory, parent, general, specialist):
@@ -784,6 +813,7 @@ def review_coverage(repo, plan, inventory, parent, general, specialist):
         if listed["role"] == "general":
             targets["general"].update(before)
     receipts, problems, entries = {}, [], {}
+    starts = {}
     try:
         records = load_records(parent)
     except (OSError, ValueError) as exc:
@@ -794,7 +824,7 @@ def review_coverage(repo, plan, inventory, parent, general, specialist):
             continue
         for child in children:
             try:
-                agent, replies = original_replies(parent, records, child)
+                agent, replies, started = original_replies(parent, records, child)
                 if agent in receipts and receipts[agent] != role:
                     raise ValueError("两种角色需各自的原始回报")
                 reports = []
@@ -809,6 +839,8 @@ def review_coverage(repo, plan, inventory, parent, general, specialist):
                 if not matches:
                     raise ValueError("请核对派发、角色、阶段和待审版本")
                 receipts[agent] = role
+                if started is not None:
+                    starts[agent] = started
                 for report in matches:
                     for row in report.get("rows") or []:
                         if not isinstance(row, dict):
@@ -842,11 +874,15 @@ def review_coverage(repo, plan, inventory, parent, general, specialist):
             problems.append(f"{role}: 待补原始回报")
     missing = {role: sorted(k for k in keys if (role, k) not in entries) for role, keys in targets.items()}
     needs_review = problems or any(missing.values()) or changed
-    return dict(status="review_incomplete" if needs_review else "review_covered",
-                review_id=listed["review_id"], sources=receipts, issues=problems, changed=changed, missing=missing,
-                covered=[k for (_, k), v in entries.items() if v == "covered"],
-                limited=[k for (_, k), v in entries.items() if v == "limited"],
-                excluded=[k for (_, k), v in entries.items() if v == "excluded"])
+    result = dict(status="review_incomplete" if needs_review else "review_covered",
+                  review_id=listed["review_id"], sources=receipts, issues=problems, changed=changed, missing=missing,
+                  covered=[k for (_, k), v in entries.items() if v == "covered"],
+                  limited=[k for (_, k), v in entries.items() if v == "limited"],
+                  excluded=[k for (_, k), v in entries.items() if v == "excluded"])
+    if starts:
+        result["models"] = {agent: codex_model_report(receipts[agent], event, records)
+                            for agent, event in starts.items()}
+    return result
 
 
 def review_cli(sub):

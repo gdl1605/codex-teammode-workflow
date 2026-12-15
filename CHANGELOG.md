@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-15
+
+### Changed
+
+- Codex now dispatches `general` on `gpt-6.1-sol` and `specialist` on `gpt-6.2-sol` in ordinary planning, implementation and targeted rechecks. Other hosts use their configured defaults.
+- `review coverage` reports the expected model, explicit spawn argument and observed startup model for each Codex reviewer. Model diagnostics leave coverage and exit codes unchanged.
+
 ## [0.7.0] - 2026-12-15
 
 ### Added

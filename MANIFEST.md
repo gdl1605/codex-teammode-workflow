@@ -32,7 +32,7 @@ workflow-kernel/
 
 `VERSION`, `UPDATE_MANIFEST.md`, `UPDATE_PROMPT.md`, and `docs/workflow/update-policy.md` define the upgrade protocol for replacing old workflow installs without overwriting target project facts.
 
-At each ordinary initial review, `review inventory` lists source locations and Python conditions. `review coverage` reconciles the two original responses with these locations. Before edits, `review start` records existing changes.
+At each ordinary initial review, `review inventory` lists source locations and Python conditions. `review coverage` reconciles the two original responses with these locations. Before edits, `review start` records existing changes. Codex reports the expected, requested and started model per reviewer as diagnostics. Other hosts retain their model defaults.
 
 The workflow-owned `scripts/codex-workflow/check_alignment.py` replaces `check_grillme.py`. `answers` checks real Codex or Claude Code session question calls and cited user-answer records before plan review (without `--plan` it keeps the former semantics for Team Loop); with `--plan` it also requires every quoted source in the plan to appear verbatim in human-written text. `plan` checks the plan's `json alignment` block, and `verify` runs each automated acceptance check on the baseline commit and the current worktree. Missing question records require a concrete agent explanation and sources; the evaluator checks script results and judges semantic fidelity before reviewing plan content.
 

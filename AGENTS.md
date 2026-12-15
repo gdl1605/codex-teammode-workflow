@@ -1,6 +1,6 @@
 # AGENTS.md
 
-<!-- codex-teammode:managed:start scope=agent-entry version=0.7.0 -->
+<!-- codex-teammode:managed:start scope=agent-entry version=0.7.1 -->
 
 ## 强制执行要求
 
@@ -17,6 +17,7 @@
 - 规划送审前：`answers --plan <计划>` 与 `plan --plan <计划>` 均须 ready。
 - 实现送审前：`verify --plan <计划>` 须为 `verified`，即每条自动验收检查在基线上按预期表现（change 类失败且输出含声明的特征，preserve 类通过），在当前工作树上通过。
 - 规划与实现首审均由两位全新上下文的只读 evaluator 并行执行。主 Agent 先用 `review inventory` 从原件列位置，分别派 `general` 核要求与 `specialist` 逐条件反查前提，收回两份原始 `json review` 后用 `review coverage` 核对覆盖，定向补查遗漏再合并。实施或修复写入前用 `review start` 记录原有改动。已知限制写进对应验收卡，新发现的限制及时说明依据和影响，业务取舍交用户。完整规则见[对齐管线](workflow-kernel/docs/workflow/default-workflow.md#对齐管线仅普通工作流)。
+- Codex 普通审查每次新派发都传 `fork_turns="none"` 和角色对应的 `model`，`general` 用 `gpt-6.1-sol`，`specialist` 用 `gpt-6.2-sol`。其他宿主自行选择默认模型。推理强度沿用宿主设置。模型差异只作提示。
 
 ## 工作流入口
 
