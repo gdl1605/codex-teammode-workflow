@@ -1,8 +1,8 @@
 # docs 索引
 
-<!-- codex-teammode:managed:start scope=docs-index version=0.6.1 -->
+<!-- codex-teammode:managed:start scope=docs-index version=0.6.2 -->
 
-> 最后更新时间：2026-11-30
+> 最后更新时间：2026-12-14
 > 适用范围：整个 `docs/` 目录的阅读入口与分工说明
 > 本文主职责：告诉新线程先看什么、每份文档写什么、哪些内容只能去别处找
 > 推荐下一跳：`handoff/latest.md`
@@ -72,7 +72,7 @@
   - 只写普通开发与 Team Loop 的文档归属、规格 / 接口合同 / 校验的衔接、更新节奏，以及 docs impact 微循环 / `$docs-review` 宏循环的分工
   - 不写产品事实正文
 - `workflow/default-workflow.md`
-  - 普通开发的需求追问、概念澄清、决策与验收条件、`alignment` 计划格式与脚本门禁、轻量规划核验、主 agent 实现、实现核验、Review Request 与缺口 / 争议回流；其中 Grill-me 一节两种模式共用
+  - 普通开发的需求追问、概念澄清、决策与验收条件、[逐条确认卡片](workflow/default-workflow.md#⑤-ac-确认)、`alignment` 计划格式与脚本门禁、规划核验、实现与核验、Review Request 与争议回流。其中 Grill-me 一节两种模式共用
 - `workflow/independent-evaluator.md`
   - 普通工作流与 Team Loop 共用的 fresh 只读核验原则、首次 / 复审边界和收口条件，分别对照原要求与计划 / 实际行为及声明，不以计划与实现互相自证；调度和回报对象沿各自工作流
 - `workflow/team-loop.md`

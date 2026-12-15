@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- codex-teammode:managed:start scope=agent-entry version=0.6.1 -->
+<!-- codex-teammode:managed:start scope=agent-entry version=0.6.2 -->
 
 ## 强制执行要求
 
@@ -13,7 +13,7 @@
 ### 仅普通工作流：对齐门禁
 
 - Grill-me 之后，有歧义的术语由用户按具体场景判定「算 / 不算」，每个术语至少一正一反，写入 `docs/architecture/glossary.md`；再写带出处的决策 D# 和验收条件 AC#。
-- 每次机制变更（包括小改动）都要有一份带 `json alignment` 代码块的计划文件。D→AC 清单和每个 manual 验收条件都须用户在原生卡片中确认。
+- 每次机制变更（包括小改动）都写一份带 `json alignment` 块的计划。新计划用 v2，D→AC **每条 AC 一张原生卡，同轮提交**。上段写本条条件和检查方式，空行后用具体场景解释原因和影响。推荐项排第一，用户提交后其余按推荐，只处理另选或手写的例外。自动项与人工项逐条留存回答依据。
 - 规划送审前：`answers --plan <计划>` 与 `plan --plan <计划>` 均须 ready。
 - 实现送审前：`verify --plan <计划>` 须为 `verified`，即每条自动验收检查在基线上按预期表现（change 类失败且输出含声明的特征，preserve 类通过），在当前工作树上通过。
 - 脚本结果写入 Review Request；evaluator 在脚本结果之上判断验收条件是否忠实于原话。完整规则见[对齐管线](docs/workflow/default-workflow.md#对齐管线仅普通工作流)。

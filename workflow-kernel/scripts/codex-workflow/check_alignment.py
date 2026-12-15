@@ -198,6 +198,19 @@ def check_answers(records, turn_id=None, explanation="", answers=()):
     return 0, dict(result, status="ready_for_review", rounds=evidence)
 
 
+def approval_fields(alignment):
+    """v1 records one list answer plus manual approvals. v2 records one per check or manual."""
+    per_ac = alignment.get("version") == 2
+    if not per_ac:
+        yield "acceptance_confirmed", "answer", alignment.get("acceptance_confirmed")
+    methods = ("check", "manual") if per_ac else ("manual",)
+    for ac in alignment.get("acceptance", []):
+        for method in methods:
+            spec = ac.get(method)
+            if isinstance(spec, dict) and spec:
+                yield ac.get("id"), f"{method}.approved", spec.get("approved")
+
+
 def plan_quotes(alignment):
     quotes = []
     for group in ("terms", "decisions"):
@@ -206,13 +219,9 @@ def plan_quotes(alignment):
             for key in ("answer", "delegation"):
                 if source.get(key):
                     quotes.append((item.get("id"), key, source[key]))
-    confirmed = (alignment.get("acceptance_confirmed") or {}).get("answer")
-    if confirmed:
-        quotes.append(("acceptance_confirmed", "answer", confirmed))
-    for ac in alignment.get("acceptance", []):
-        approved = ((ac.get("manual") or {}).get("approved") or {}).get("answer")
+    for owner, field, approved in approval_fields(alignment):
         if approved:
-            quotes.append((ac.get("id"), "manual.approved", approved))
+            quotes.append((owner, field, approved["answer"]))
     return quotes
 
 
@@ -227,7 +236,7 @@ def contract_sources(alignment):
 def check_plan_answers(logs, alignment, repo, explanation=""):
     """Plan mode: across all listed logs, every quoted source must be human-written text."""
     all_answers, all_rounds, formats, calls = [], [], [], 0
-    problems = structure_problems(alignment)
+    problems = structure_problems(alignment, require_approvals=alignment.get("version") == 2)
     if problems:
         return 4, {"status": "plan_invalid", "problems": problems}
     for path in logs:
@@ -297,7 +306,7 @@ def inside_repo(rel):
     return isinstance(rel, str) and rel and not path.is_absolute() and ".." not in path.parts
 
 
-def structure_problems(alignment):
+def structure_problems(alignment, *, require_approvals=True):
     """Type and source checks shared by answers --plan, plan and verify."""
     problems = []
     for group in ("terms", "decisions", "acceptance"):
@@ -314,9 +323,12 @@ def structure_problems(alignment):
         problem = source_problem(item.get("id"), item.get("source"))
         if problem:
             problems.append(problem)
-    confirmed = alignment.get("acceptance_confirmed")
-    if confirmed is not None and not (isinstance(confirmed, dict) and isinstance(confirmed.get("answer"), str) and confirmed["answer"].strip()):
-        problems.append("acceptance_confirmed 须是含非空 answer 字符串的对象")
+    for owner, field, approved in approval_fields(alignment):
+        if approved is None and not require_approvals:
+            continue
+        if not (isinstance(approved, dict) and isinstance(approved.get("answer"), str) and approved["answer"].strip()):
+            path = field if field == "answer" else f"{field}.answer"
+            problems.append(f"{owner} 的 {path} 须是非空字符串")
     for ac in alignment.get("acceptance", []):
         ac_id = ac.get("id")
         covers = ac.get("covers", [])
@@ -334,10 +346,6 @@ def structure_problems(alignment):
         expect = check.get("base_expect", {})
         if not isinstance(expect, dict) or ("output_contains" in expect and not (isinstance(expect["output_contains"], str) and expect["output_contains"])):
             problems.append(f"{ac_id} 的 check.base_expect.output_contains 须是非空字符串")
-        manual = ac.get("manual") if isinstance(ac.get("manual"), dict) else {}
-        approved = manual.get("approved")
-        if approved is not None and not (isinstance(approved, dict) and isinstance(approved.get("answer"), str) and approved["answer"].strip()):
-            problems.append(f"{ac_id} 的 manual.approved 须是含非空 answer 字符串的对象")
     return problems
 
 
@@ -359,8 +367,6 @@ def plan_problems(alignment, repo):
     baseline = alignment.get("baseline")
     if not baseline or git(repo, "cat-file", "-e", f"{baseline}^{{commit}}", check=False).returncode:
         problems.append(f"baseline 不是仓库中存在的 commit：{baseline!r}")
-    if not (alignment.get("acceptance_confirmed") or {}).get("answer"):
-        problems.append("缺少 acceptance_confirmed.answer（D→AC 清单须经用户卡片确认）")
     for term in terms:
         verdicts = {s.get("verdict") for s in term.get("scenarios", [])}
         if not {"算", "不算"} <= verdicts:
@@ -390,8 +396,6 @@ def plan_problems(alignment, repo):
             for key in ("reason", "method"):
                 if not manual.get(key):
                     problems.append(f"{ac_id} 的 manual 缺少 {key}")
-            if not (manual.get("approved") or {}).get("answer"):
-                problems.append(f"{ac_id} 的 manual 缺少 approved.answer（须由用户在卡片中确认）")
     for decision_id in sorted(decision_ids - covered, key=str):
         problems.append(f"{decision_id} 没有被任何验收条件覆盖")
     return problems

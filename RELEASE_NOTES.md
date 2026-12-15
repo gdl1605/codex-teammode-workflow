@@ -1,13 +1,13 @@
-# v0.6.1
+# v0.6.2
 
-修复真实 Codex 日志中 `answers --plan` 的两处出处误识别。
+普通开发流程现在把每条验收条件单独放在一张原生卡片里。上面写决策、预期和检查方式，下面用具体场景解释原因和影响。
 
-- **提取实际回答**：从原生卡片的 `<send_user_message_question_reply>` 回传中提取每项 `answer`，通过 `questionItemId` 关联原提问调用，区分题目文字和用户回答。
-- **识别 AGENTS 注入**：将真实日志中的 `# AGENTS.md instructions for ` 归为环境上下文，计划引用该内容时返回 `quote_not_found`。
-- **沿用既有行为**：普通 `answers` 的回合校验及 Claude Code 解析保持原有行为。
+你可以一次提交整组卡片，只写例外，例如“AC2 改成按文件名区分，其余按推荐”。明确的修改直接落实，只有还要你决定的部分才会再问。
 
-本机验证：43 项相关测试通过；两项修复在 v0.6.0 基线复现、在当前代码通过，20 项既有回答测试双绿。6 组真实 Codex 日志全部符合预期，两个临时项目副本中的已安装脚本各通过 6 组检查，独立实现核验通过。
+新计划使用 alignment v2，自动项和人工项分别记录回答出处。原有 v1 计划继续沿用整组确认记录。
 
-已安装项目可按 [UPDATE_PROMPT.md](https://github.com/gdl1605/codex-teammode-workflow/blob/v0.6.1/UPDATE_PROMPT.md) 升级。
+本次通过了 3 项分卡测试、8 项既有检查和 1 项空项目安装测试。
 
-**完整变更**：[v0.6.0...v0.6.1](https://github.com/gdl1605/codex-teammode-workflow/compare/v0.6.0...v0.6.1)
+已安装项目可按[升级说明](https://github.com/gdl1605/codex-teammode-workflow/blob/v0.6.2/UPDATE_PROMPT.md)更新。普通开发流程第⑤步提供了[两张验收卡示例](https://github.com/gdl1605/codex-teammode-workflow/blob/v0.6.2/workflow-kernel/docs/workflow/default-workflow.md#⑤-ac-确认)。
+
+[查看 v0.6.1 到 v0.6.2 的完整变更](https://github.com/gdl1605/codex-teammode-workflow/compare/v0.6.1...v0.6.2)。

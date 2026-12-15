@@ -30,8 +30,13 @@ def codex_user(text):
 
 
 def codex_card_reply(answer, question="卡片题目专属文字", call_id="q"):
-    reply = [{"questionItemId": json.dumps(["request_user_input_async", call_id, 0]),
-              "question": question, "answer": answer}]
+    return codex_card_batch([(question, answer)], call_id)
+
+
+def codex_card_batch(items, call_id="q"):
+    reply = [{"questionItemId": json.dumps(["request_user_input_async", call_id, index]),
+              "question": question, "answer": answer}
+             for index, (question, answer) in enumerate(items)]
     return codex_user("<send_user_message_question_reply>\n" + json.dumps(reply, ensure_ascii=False)
                       + "\n</send_user_message_question_reply>\n")
 
@@ -228,6 +233,15 @@ class PlanStructureTests(unittest.TestCase):
     def test_missing_acceptance_confirmation_is_rejected(self):
         self.assertTrue(any("acceptance_confirmed" in p for p in self.problems(acceptance_confirmed={})))
 
+    def test_per_ac_needs_each_approval_even_with_a_legacy_list_quote(self):
+        data = alignment(self.repo.baseline, version=2)
+        data["acceptance"][0]["check"]["approved"] = {"answer": "AC1 按推荐"}
+        for missing in (None, {"answer": " "}):
+            with self.subTest(missing=missing):
+                data["acceptance"][1]["check"]["approved"] = missing
+                problems = CHECKER.plan_problems(data, self.repo.path)
+                self.assertTrue(any("AC2" in p and "check.approved.answer" in p for p in problems), problems)
+
     def test_term_needs_both_verdicts(self):
         terms = [{"id": "T1", "scenarios": [{"case": "重试", "verdict": "算"}], "source": {"answer": "x"}}]
         self.assertTrue(any("T1" in p for p in self.problems(terms=terms)))
@@ -329,6 +343,39 @@ class CodexPlanProvenanceTests(unittest.TestCase):
     def check(self, records, data):
         self.log.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records), encoding="utf-8")
         return CHECKER.check_plan_answers([self.log], data, self.repo.path)
+
+    def test_per_ac_batch_keeps_a_typed_override_and_manual_approval(self):
+        data = alignment(self.repo.baseline, version=2)
+        del data["acceptance_confirmed"]
+        first, second = data["acceptance"]
+        first["check"]["approved"] = {"answer": "AC1 按推荐"}
+        second["check"]["approved"] = {"answer": "同一文件另建任务仍允许写入"}
+        data["acceptance"].append({
+            "id": "AC3", "covers": ["D1"], "kind": "preserve", "behavior": "显示原来的导入提示",
+            "manual": {"reason": "提示可读性", "method": "人工阅读", "approved": {"answer": "AC3 按推荐"}},
+        })
+        records = [START, codex_user("只算重试"), QUESTION, codex_card_batch([
+            ("D1 → AC1 · 重试去重", "AC1 按推荐"),
+            ("D1 → AC2 · 新任务", "同一文件另建任务仍允许写入"),
+            ("D1 → AC3 · 导入提示", "AC3 按推荐"),
+        ])]
+        code, result = CHECKER.check_plan(data, self.repo.path)
+        self.assertEqual(code, 0, f"PER_AC_CONFIRMATIONS_REJECTED {result}")
+        self.assertEqual(self.check(records, data)[1]["status"], "ready_for_review")
+        second["check"]["approved"]["answer"] = "AC2 按推荐"
+        code, result = self.check(records, data)
+        self.assertEqual(code, 3)
+        self.assertEqual([m["id"] for m in result["missing"]], ["AC2"])
+
+    def test_per_ac_can_cite_one_actual_default_for_remaining_cards(self):
+        data = alignment(self.repo.baseline, version=2)
+        del data["acceptance_confirmed"]
+        for ac in data["acceptance"]:
+            ac["check"]["approved"] = {"answer": "这组按推荐", "via": "default"}
+        self.assertEqual(CHECKER.plan_problems(data, self.repo.path), [])
+        pending = [START, codex_user("只算重试"), QUESTION]
+        self.assertEqual(self.check(pending, data)[1]["status"], "waiting_for_answer_evidence")
+        self.assertEqual(self.check(pending + [codex_user("这组按推荐")], data)[1]["status"], "ready_for_review")
 
     def test_codex_plan_rejects_card_question(self):
         records = [START, codex_user("只算重试"), QUESTION, codex_card_reply("清单没问题")]

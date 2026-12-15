@@ -3,7 +3,7 @@
 > 中文优先 / English below.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
-[![Status](https://img.shields.io/badge/status-v0.6.1-blue.svg)](./CHANGELOG.md)
+[![Status](https://img.shields.io/badge/status-v0.6.2-blue.svg)](./CHANGELOG.md)
 
 ## 安装
 
@@ -39,8 +39,8 @@ Codex-teammode Workflow 为 **Codex** 和 **Claude Code** 提供可安装到项�
    - `change`：旧代码上检查必须失败，而且失败内容就是预期的那个分歧；新代码上必须通过。
    - `preserve`：新旧代码上都必须通过，用来守住「不算」的场景。
    - 写不成命令的（文档措辞、UI 观感、外部系统）标 `manual`，须你确认。
-5. **确认验收清单。** 送审前必经一轮卡片：你确认决策到验收条件的映射、颗粒度和每条检查命令。
-6. **脚本门禁，再轻量核验计划。** `check_alignment.py answers --plan` 核对计划里每条出处都逐字出自你本人发的消息或你在卡片上选定、填写的回答，卡片问题、agent 的话、工具输出都不算；出处必须是原话、卡片回答、合同或委托之一，不能留空；`plan` 核对每条决策都有验收条件覆盖、术语一正一反、清单已获确认。两项 ready 后，由新的只读 evaluator 判断脚本判断不了的部分：验收条件是否忠实于原话、有没有漏掉的歧义术语。仅规划任务在计划交付后结束。
+5. **一条验收条件一张卡。** 每张卡先写决策、预期结果和检查方式，再用具体场景解释原因和影响。你可以逐张翻看，一次提交。默认采用各卡第一项，你只需写出例外。意见明确的直接改，只有还需要你决定的条目才会再问。见[卡片示例](./workflow-kernel/docs/workflow/default-workflow.md#⑤-ac-确认)。
+6. **核对记录与计划。** `check_alignment.py answers --plan` 核对原话、实际回答、委托和合同出处。`plan` 核对决策覆盖、术语的正反场景及每条验收的确认记录。两项 ready 后，新的只读 evaluator 对照原话核对验收条件、例外和歧义术语。仅规划任务在计划交付后结束。
 7. **按授权实现。** 先写验收检查，再实现。
 8. **红绿校验，再独立核验实现。** `check_alignment.py verify` 在临时 worktree 里检出基线跑一遍，在当前工作树再跑一遍：change 类须旧红新绿，preserve 类须两边都绿，manual 项单列为「未机器验证」。通过后，由另一位新的只读 evaluator 对照原要求、计划、实际 diff 和脚本结果，检查漏做和越界实现。
 
@@ -140,7 +140,7 @@ docs/
 
 ## 当前状态
 
-当前版本为 v0.6.1，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，README 提供中英双语入口，支持 Codex 和 Claude Code；其他工具可参考 AGENTS.md/CLAUDE.md 约定自行适配。
+当前版本为 v0.6.2，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，README 提供中英双语入口，支持 Codex 和 Claude Code。其他工具可参考 AGENTS.md/CLAUDE.md 约定自行适配。
 
 ## 贡献
 
@@ -194,8 +194,8 @@ The agent creates or merges the `docs/` **project wiki** during installation, wi
    - `change`: the check must fail on the baseline with the predicted failure content, and pass on the new code.
    - `preserve`: the check must pass on both, guarding the scenarios that do not count.
    - Criteria that cannot be a command are `manual` and need your confirmation.
-5. **Confirm the acceptance list.** One native question round before review: you confirm the decision-to-criteria mapping, granularity, and each check command.
-6. **Script gates, then plan review.** `check_alignment.py answers --plan` requires every source to be a quote, contract, or delegation, and every quote to appear verbatim in your messages or in the answers you selected or typed on native cards (card questions, agent text, and tool output do not count). `plan` requires every decision to be covered, every term to have both verdicts, and the list to be confirmed. A fresh read-only evaluator then judges what scripts cannot: fidelity to your words and missed ambiguous terms. Plan-only work ends on delivery.
+5. **Review one criterion per card.** Each card shows the decision, expected outcome and check, followed by a plain-language example. Submit the group once. The first option is the recommendation, so you only need to specify exceptions. The agent applies clear instructions directly and follows up on open choices.
+6. **Check the records and review the plan.** `check_alignment.py answers --plan` checks contract references and matches quotes to your messages or submitted answers. `plan` checks decision coverage, both verdicts for each term and the approval source for each criterion. A fresh read-only evaluator then checks the criteria and exceptions against your intent and looks for missed ambiguous terms. Plan-only work ends on delivery.
 7. **Implement within authorization.** Write the acceptance checks first, then the implementation.
 8. **Red/green verification, then implementation review.** `check_alignment.py verify` runs each check on the baseline commit in a temporary worktree and on the current worktree: `change` must go red to green, `preserve` must stay green, and manual items are listed as not machine-verified. Another fresh evaluator then checks the original requirements, plan, actual diff, and script results for omissions and work outside scope.
 

@@ -1,6 +1,6 @@
 # 普通开发工作流
 
-> 最后更新时间：2026-11-30
+> 最后更新时间：2026-12-14
 > 适用范围：用户明确要求的机制变更及其方案规划，且未显式启用 Team Loop
 > 本文主职责：定义主 agent 的规划、需求追问、对齐校验、实现及独立核验闭环；其中 Grill-me 一节两种模式共用
 > 推荐下一跳：`independent-evaluator.md`
@@ -34,7 +34,7 @@
 → ② 概念澄清：有歧义的术语由用户按具体场景判定「算 / 不算」，写入术语表
 → ③ 写决策 D#，每条附出处
 → ④ 拆验收条件 AC#：覆盖的 D、用户视角行为、change / preserve、检查命令或 manual
-→ ⑤ AC 确认：用原生卡片请用户确认 D→AC 清单
+→ ⑤ AC 确认：一条 AC 一张原生卡，同组提交后按推荐处理，逐条落实例外
 → check_alignment.py answers --plan 与 plan 均 ready
 → fresh evaluator 首次轻量核对原要求与计划；修正后只定向复审原问题及直接影响
 → 交付正式计划
@@ -84,7 +84,7 @@ Grill-me 是每次工程方案送审和定稿前的强制步骤，包括仅规�
 - 正式计划简短交代关键取舍的具体决定及出处；若无需追问，说明哪些已有要求、合同或明确委托覆盖了这些选择，不能只写“没有未决项”。不要求逐句建表、固定字段或额外审批工件（普通工作流另按[对齐管线](#对齐管线仅普通工作流)使用 `alignment` 块的固定字段和 ⑤ AC 确认；Team Loop 原样适用本句）。
 - 互不依赖的问题同一轮问；依赖前一个答案的问题在答案确定后再问。不设固定轮数或必须问满的问题数（普通工作流另有 ② 概念澄清轮和必经的 ⑤ AC 确认轮；Team Loop 原样适用本句）。事实尚未查清时先由 agent 查证，不能用假定事实迫使用户作选择。
 - 用户的回答和已核对的决定依据回写同一份计划 / 原有 Spec。保留原要求及后续修改的出处，不能只留 agent 对原话的概括。
-- 只有确需用户选择的部分等待回答；其他已授权且不依赖答案的工作继续。澄清结束不自动新增一次整份计划批准，沿用本任务原有授权；用户要求先批准计划时遵守该要求。普通工作流 ⑤ 确认的是 D→AC 清单，不是整份计划批准，也不授予实施权限。
+- 只有确需用户选择的部分等待回答；其他已授权且不依赖答案的工作继续。澄清结束不自动新增一次整份计划批准，沿用本任务原有授权；用户要求先批准计划时遵守该要求。普通工作流 ⑤ 只确认每条 D→AC 的验收口径，实施权限沿用原授权。
 - 实现中若发现需要改变已确认行为或超出授权，明确提出该项变化，不能用“实现细化”静默覆盖。
 
 例如，已核实“当前接口没有取消能力”时，这是实现事实；“本次只等待在途请求结束、不补取消能力”是交付范围选择。前者不能单独证明后者已获确认。应先查是否有既有决定或明确委托；没有时，在定稿前询问本次退出处理是否包含取消能力，而不是选好“首版暂不支持”后跳过追问。
@@ -173,11 +173,39 @@ Team Loop 使用上面的形式（不带 `--plan`）；普通工作流加 `--pla
 检查方式二选一：
 
 - `check`：确定性命令 `run`，加上要从当前工作树复制到基线的检查文件 `overlay`（例如新写的测试）。
-- `manual`：写不成确定性命令时（纯文档措辞、UI 观感、外部系统或人工操作），写明 `reason` 和人工核对方法 `method`，并在 ⑤ 中取得用户确认（`approved.answer`）。manual 项不计入机器验证通过。
+- `manual` 仅用于必须由人判断、超出确定性命令能力的内容，例如文档措辞、UI 观感与外部系统操作。写明 `reason` 和核对方法 `method`。人工项单列，机器验证只统计自动项。
 
 ### ⑤ AC 确认
 
-送审前必经一轮原生卡片：展示 D→AC 映射、每条 AC 的类型、基线上应表现为什么、新代码上应表现为什么、检查命令和每个 manual 项，请用户确认颗粒度和覆盖是否合适。确认回答原文写入 `acceptance_confirmed.answer`。实现中如需改变已确认的 AC，明确提出并重新确认。
+**一条 AC 一张原生卡，同组一次提交。** 送审前，把可一起确认的 AC 放在同一轮。Codex 的 `questions` 数组中每个元素只承载一条 AC，包括人工项。一个决策对应多条 AC 时分开出卡，多个决策共同约束一条 AC 时在该卡列出对应的 D 编号。正文只提示操作方式，例如“共 3 张卡，默认采用各卡第一项。你只需填例外，也可以直接回复『全按推荐』。”省去整份清单的复述和总确认题。
+
+**每张卡从上到下分两段。** 在同一张卡的题面内排版，Codex 用 `title` 中的空行分段。
+
+1. **验收条件。** 先写 `D# → AC#`、改动或保持、具体情境及基线和目标表现。检查方式另起一行，自动项写实际命令，人工项写明由谁怎样看、什么结果算通过。人工方法随本卡一起确认。
+2. **通俗解释。** 用一个具体场景讲清什么条件引起了什么结果、为什么要改或保留、对用户有什么影响。把术语翻成可看到的动作和结果，补足上段省略的原因。解释紧跟本条，条件和检查范围以本条为准。
+
+每张卡第一项写具体推荐做法并标“推荐”，后续选项只针对本条。保留原生自由输入。以下两张卡对应下方计划示例，实际使用时以项目事实和检查命令为准。
+
+```json
+{
+  "questions": [
+    {
+      "title": "D1 → AC1 · 改动 · 同一任务重试 3 次，写入量从 3 份变成 1 份。\n自动检查用 pytest tests/test_import.py::test_retry_dedup -q。\n\n比如上传账单时网络中断，你点了几次重试。这些请求来自同一次导入，所以账单只记一遍，月支出也只加一次。",
+      "options": ["AC1 同一任务只写一次（推荐）", "调整 AC1 的重试范围"]
+    },
+    {
+      "title": "D1 → AC2 · 保持 · 用同一文件新建任务，改动前后都能写入。\n自动检查用 pytest tests/test_import.py::test_new_job_writes -q。\n\n比如你把同一张账单分别导入个人账本和家庭账本。第二次是你主动新建的任务，两个账本各自都需要这笔记录。",
+      "options": ["AC2 保留新任务写入（推荐）", "调整 AC2 的新任务范围"]
+    }
+  ]
+}
+```
+
+**只处理例外。** 按上文的原生卡片等待规则接收实际回答。整组提交或用户明确回复本组后，逐条采用推荐方案，另选项和手写要求优先于该条推荐。用户可以只说“AC2 改成……，其余按推荐”。意见明确就直接更新对应的决定和 AC，保留其余结果。只有选择“调整”却缺少具体改法、指令冲突或出现新的关键取舍时，才追问受影响的条目。预选、单纯关闭、计时结束和询问进度都维持待回答状态。用户只答一部分并明确留待后续的，按指定范围等待。
+
+**逐条记录。** 新计划用 `alignment.version: 2`。自动项把用户实际回答原文写入 `check.approved.answer`，人工项写入 `manual.approved.answer`。卡片有单项回答时用该项原文。整组提交只写了例外或统一委托时，其余条目引用该组真实提交原文，附 `"via": "default"` 标明按推荐处理，例如 `"approved": {"answer": "其余按推荐", "via": "default"}`。引用与该条处理结果分开，选项文案只有经用户实际提交才是回答。核验者结合整组回答核对例外是否落实。实现中若由 agent 提出改变已确认的 AC，只对受影响的条目重新确认。
+
+既有 v1 计划继续使用 `acceptance_confirmed.answer` 和 `manual.approved.answer`。新计划的逐条记录取代总确认字段。
 
 ### 计划文件与 alignment 块
 
@@ -187,7 +215,7 @@ Team Loop 使用上面的形式（不带 `--plan`）；普通工作流加 `--pla
 ```json alignment
 {
   "alignment": {
-    "version": 1,
+    "version": 2,
     "baseline": "<计划定稿时的 commit sha>",
     "baseline_setup": "<可选：在基线 worktree 中先执行的准备命令>",
     "sessions": [{"tool": "claude-code", "log": "<会话日志路径>"}],
@@ -199,13 +227,14 @@ Team Loop 使用上面的形式（不带 `--plan`）；普通工作流加 `--pla
     "decisions": [
       {"id": "D1", "text": "同一任务重试只保留一份数据", "source": {"answer": "<用户回答原文片段>"}}
     ],
-    "acceptance_confirmed": {"answer": "<用户在 ⑤ 中确认清单的回答原文>"},
     "acceptance": [
       {"id": "AC1", "covers": ["D1"], "kind": "change", "behavior": "同一任务重试 3 次只写入一份",
        "check": {"run": "pytest tests/test_import.py::test_retry_dedup -q", "overlay": ["tests/test_import.py"],
-                 "base_expect": {"output_contains": "assert 3 == 1"}}},
+                 "base_expect": {"output_contains": "assert 3 == 1"},
+                 "approved": {"answer": "AC1 同一任务只写一次（推荐）"}}},
       {"id": "AC2", "covers": ["D1"], "kind": "preserve", "behavior": "同一文件新建任务仍能写入",
-       "check": {"run": "pytest tests/test_import.py::test_new_job_writes -q", "overlay": ["tests/test_import.py"]}}
+       "check": {"run": "pytest tests/test_import.py::test_new_job_writes -q", "overlay": ["tests/test_import.py"],
+                 "approved": {"answer": "AC2 保留新任务写入（推荐）"}}}
     ]
   }
 }
@@ -223,8 +252,8 @@ python3 scripts/codex-workflow/check_alignment.py plan --plan <计划文件>
 python3 scripts/codex-workflow/check_alignment.py verify --plan <计划文件>
 ```
 
-- `answers --plan`：在 `sessions` 列出的全部日志中，核对每个 `answer`、`delegation`、`acceptance_confirmed`、`manual.approved` 引用是否逐字出现在人类作答文本中，`contract` 引用的文件和锚点文字是否存在。结果为 `ready_for_review`、`ready_by_explanation`、`waiting_for_answer_evidence`、`quote_not_found` 或 `explanation_required`。
-- `plan`：每条决策至少被一条验收条件覆盖；每条验收条件有 `check` 或 `manual`；change 类有失败特征；manual 有用户确认；有 `acceptance_confirmed`；每个术语一正一反；`baseline` 存在。结果为 `plan_ready` 或 `plan_invalid`。
+- `answers --plan` 在 `sessions` 的真实日志中逐字核对术语、决策和每条 AC 引用的用户回答或委托，并检查 `contract` 的文件和锚点。结果为 `ready_for_review`、`ready_by_explanation`、`waiting_for_answer_evidence`、`quote_not_found`、`plan_invalid` 或 `explanation_required`。
+- `plan` 检查每条决策有验收条件覆盖，每条验收条件有 `check` 或 `manual` 及对应的确认依据，自动 change 项有失败特征，每个术语一正一反，`baseline` 存在。结果为 `plan_ready` 或 `plan_invalid`。
 - `verify`：在临时 worktree 中检出 `baseline`，按需执行 `baseline_setup`，复制 `overlay` 文件后执行检查；再在当前工作树执行同一检查。结果为 `verified` 或 `verify_failed`，并列出 manual 项和检查执行前后工作树是否变化。
 
 脚本结果写入 Review Request。`ready` 只证明记录、结构和红绿结果成立；验收条件是否忠实于原话、术语是否漏登记、manual 理由是否成立，仍由 evaluator 判断。
@@ -235,7 +264,7 @@ Grill-me 已有决定依据或收到实际回答后，主 agent 按下节发送�
 
 明确要求的遗漏或错误转译由主 agent 直接修正同一份计划；事实缺口由 agent 补证；真正存在不同业务解释或需要改变用户决定时，再沿原生卡片澄清并回写。修正后用 fresh evaluator 只复核发现及直接影响，不因草案每次编辑全量重审。用户只要求看待确认草案时可先展示，不能称其为已审查的正式计划。
 
-规划审查不新增一次整份计划批准，也不授予实施权限；⑤ 的 D→AC 清单确认同样只确认验收口径。实际实施前主 agent 仍要回查原话、纠正和修订计划；如实现基线或后续要求变化，按影响补查，不机械重复已解决的全部问答。
+规划审查与第⑤步分别核对计划和验收口径。实施权限沿用原授权。实际实施前主 agent 回查原话、纠正和修订计划，基线或后续要求变化时仅补查受影响部分。
 
 ## 如何给 evaluator 交任务
 

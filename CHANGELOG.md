@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-15
+
+### Changed
+
+- Ordinary development presents one native card per acceptance criterion in a single round. Each card pairs the condition and check with a plain-language example. After submission, the agent applies recommendations, honors individual overrides and follows up only on unresolved choices.
+- New alignment v2 plans cite each automatic or manual answer separately. Existing v1 plans keep their list confirmation and manual approvals.
+
 ## [0.6.1] - 2026-11-30
 
 ### Fixed

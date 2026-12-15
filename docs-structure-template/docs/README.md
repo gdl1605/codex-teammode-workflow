@@ -1,6 +1,6 @@
 # docs Index Template
 
-<!-- codex-teammode:managed:start scope=docs-index version=0.6.1 -->
+<!-- codex-teammode:managed:start scope=docs-index version=0.6.2 -->
 
 > Last updated: TBD
 > Scope: target repo docs entry map
