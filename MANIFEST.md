@@ -2,7 +2,7 @@
 
 ## Package Intent
 
-Codex-teammode Workflow is a workflow package for Codex and Claude Code that pairs prompts with script checks. Default development keeps planning and implementation in the main agent, requires source-backed review of consequential choices before formal plan delivery (including plan-only tasks), clarifies unconfirmed choices through native question cards and actual user answers, aligns the user's intent, the plan, and the implementation through scenario-judged terms, sourced decisions, and user-confirmed acceptance criteria checked by `check_alignment.py`, and dispatches a fresh read-only evaluator after authorized implementation. Team Loop remains an explicit opt-in. The package ships bootstrap instructions and a docs scaffold, not product facts.
+Codex-teammode Workflow is a workflow package for Codex and Claude Code that pairs prompts with script checks. Default development keeps planning and implementation in the main agent, requires source-backed review of consequential choices before formal plan delivery (including plan-only tasks), clarifies unconfirmed choices through native question cards and actual user answers, aligns the user's intent, the plan, and the implementation through scenario-judged terms, sourced decisions, and user-confirmed acceptance criteria checked by `check_alignment.py`, and dispatches two independent read-only evaluators in parallel at each initial review. Team Loop remains an explicit opt-in. The package ships bootstrap instructions and a docs scaffold, not product facts.
 
 Both READMEs use the packaged flow diagrams in `assets/`.
 
@@ -31,6 +31,8 @@ workflow-kernel/
 `AGENTS.md` and `CLAUDE.md` share a slim managed entry: shared Grill-me, current-turn wait, and pre-review record check rules for both modes; ordinary-development alignment gates; workflow triggers; navigation; and docs maintenance. The full default-development procedure and conditional Team Loop procedures live only in `docs/workflow/`. The source repository's root `AGENTS.md` uses the same entry with links to `workflow-kernel/docs/`. Team Loop is frozen and has not adopted the alignment gates. Team Loop dispatch uses the current tool's primary entry file instead of reading both by default.
 
 `VERSION`, `UPDATE_MANIFEST.md`, `UPDATE_PROMPT.md`, and `docs/workflow/update-policy.md` define the upgrade protocol for replacing old workflow installs without overwriting target project facts.
+
+At each ordinary initial review, `review inventory` lists source locations and Python conditions. `review coverage` reconciles the two original responses with these locations. Before edits, `review start` records existing changes.
 
 The workflow-owned `scripts/codex-workflow/check_alignment.py` replaces `check_grillme.py`. `answers` checks real Codex or Claude Code session question calls and cited user-answer records before plan review (without `--plan` it keeps the former semantics for Team Loop); with `--plan` it also requires every quoted source in the plan to appear verbatim in human-written text. `plan` checks the plan's `json alignment` block, and `verify` runs each automated acceptance check on the baseline commit and the current worktree. Missing question records require a concrete agent explanation and sources; the evaluator checks script results and judges semantic fidelity before reviewing plan content.
 

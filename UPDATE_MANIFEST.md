@@ -87,8 +87,8 @@ Drop their entries from `managed_files` and preserve all other files in those di
 | `docs/workflow/session-startup.md` | `remove-workflow` |
 
 Replace the managed blocks in `AGENTS.md` and `CLAUDE.md` with the corresponding source blocks:
-the slim 0.6 entry with shared Grill-me, current-turn wait, and pre-review record-check rules,
-ordinary-development alignment gates, workflow triggers, navigation, and docs maintenance guidance.
+the slim 0.7 entry with shared Grill-me, current-turn wait, and pre-review record-check rules,
+ordinary-development alignment gates and parallel review of assumptions, workflow triggers, navigation, and docs maintenance guidance.
 Remove any previously inlined default-development procedure from the managed block; the full
 procedure lives only in `docs/workflow/`;
 `docs/README.md` remains the project docs index. Preserve all project-owned content

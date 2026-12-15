@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
+### Added
+
+- Ordinary planning and implementation each open with two independent, parallel reviews. The general reviewer follows the original request. The specialist traces decision conditions, their sources and single-variable comparisons back from the outcome.
+- `check_alignment.py review start`, `review inventory` and `review coverage` capture existing edits, enumerate source locations and individual Python conditions, and compare both original responses with those locations. Limited evidence, exclusions and missed items are reported separately.
+- Acceptance cards explain known restrictions. The main agent surfaces newly discovered restrictions, resolves evidence gaps and sends genuine business choices to the user. Team Loop retains its existing contract.
+
 ## [0.6.2] - 2026-12-15
 
 ### Changed

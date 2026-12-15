@@ -34,10 +34,12 @@ Codex-teammode Workflow 为 **Codex** 和 **Claude Code** 提供可安装到项�
    - `change`：旧代码上检查必须失败，而且失败内容就是预期的那个分歧；新代码上必须通过。
    - `preserve`：新旧代码上都必须通过，用来守住「不算」的场景。
    - 写不成命令的（文档措辞、UI 观感、外部系统）标 `manual`，须你确认。
-5. **一条验收条件一张卡。** 每张卡先写决策、预期结果和检查方式，再用具体场景解释原因和影响。你可以逐张翻看，一次提交。默认采用各卡第一项，你只需写出例外。意见明确的直接改，只有还需要你决定的条目才会再问。见[卡片示例](./workflow-kernel/docs/workflow/default-workflow.md#⑤-ac-确认)。
-6. **核对记录与计划。** `check_alignment.py answers --plan` 核对原话、实际回答、委托和合同出处。`plan` 核对决策覆盖、术语的正反场景及每条验收的确认记录。两项 ready 后，新的只读 evaluator 对照原话核对验收条件、例外和歧义术语。仅规划任务在计划交付后结束。
-7. **按授权实现。** 先写验收检查，再实现。
-8. **红绿校验，再独立核验实现。** `check_alignment.py verify` 在临时 worktree 里检出基线跑一遍，在当前工作树再跑一遍：change 类须旧红新绿，preserve 类须两边都绿，manual 项单列为「未机器验证」。通过后，由另一位新的只读 evaluator 对照原要求、计划、实际 diff 和脚本结果，检查漏做和越界实现。
+5. **一条验收条件一张卡。** 每张卡先写决策、预期结果和检查方式，再用具体场景解释已知限制的依据和影响。你可以逐张翻看，一次提交。默认采用各卡第一项，你只需写出例外。意见明确的直接改，只有还需要你决定的条目才会再问。见[卡片示例](./workflow-kernel/docs/workflow/default-workflow.md#⑤-ac-确认)。
+6. **核对记录与计划。** `check_alignment.py answers --plan` 核对原话、实际回答、委托和合同出处。`plan` 核对决策覆盖、术语的正反场景及每条验收的确认记录。两项 ready 后，`review inventory` 从方案原文列出位置。两位全新上下文的只读 evaluator 并行工作，一位核对需求与验收，另一位逐条件反查隐含前提。主 Agent 用 `review coverage` 核对两份原始回报并补查遗漏。仅规划任务在计划交付后结束。
+7. **按授权实现。** 先用 `review start` 记录已有改动，写验收检查，再实现。
+8. **红绿校验，再独立核验实现。** `check_alignment.py verify` 在临时 worktree 里检出基线跑一遍，在当前工作树再跑一遍：change 类须旧红新绿，preserve 类须两边都绿，manual 项单列为「未机器验证」。通过后，按实际变更再次并行审查。清单保留各类文件的改动片段，Python 还会拆出复合判断中的独立条件。
+
+[查看并行审查与补查流程](./workflow-kernel/docs/workflow/default-workflow.md#双人独立审查与补查仅普通工作流)。已知限制随对应验收卡展示，审查新发现的限制当场说明。脚本检查位置覆盖，主 Agent 另核业务依据。
 
 例如「防止重复导入」。只说这一句，agent 可能把「用同一文件新建任务」也拦掉。概念澄清时你判定「同一任务重试 3 次」算重复、「同一文件新建任务」不算，于是计划里有两条验收：
 
@@ -82,7 +84,7 @@ Leader 派发时提供裁剪过的 `Context Bootstrap`，用 `Read Scope Ack` �
 AGENTS.md                          # Codex / AGENTS.md-aware tools 入口
 CLAUDE.md                          # Claude Code 入口，与 AGENTS.md 同步
 scripts/codex-workflow/
-  check_alignment.py               # 记录、计划与红绿校验脚本
+  check_alignment.py               # 记录、计划、红绿验证与审查覆盖
 docs/
   README.md                        # docs 入口地图
   workflow/                        # 普通开发、独立 evaluator、Team Loop、docs maintenance
@@ -127,7 +129,7 @@ docs/
 
 ## 当前状态
 
-当前版本为 v0.6.2，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，支持 Codex 和 Claude Code。
+当前版本为 v0.7.0，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，支持 Codex 和 Claude Code。
 
 ## 贡献
 

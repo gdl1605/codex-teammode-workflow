@@ -18,7 +18,7 @@ Resolve the workflow package before reading its files:
 
 Install and adapt Codex-teammode Workflow so this target project can use the same AI collaboration process:
 
-- Default development, only for an explicit current user request to change a mechanism or plan that change: trace consequential choices to user decisions, contracts, or explicit delegation and use Grill-me for still-unconfirmed choices. Before formal plan delivery, including plan-only tasks, dispatch a fresh read-only evaluator for a lightweight original-request-to-plan review. Recheck the original request and corrections before authorized implementation, then dispatch another fresh evaluator for actual behavior and completion claims
+- Default development, only for an explicit current user request to change a mechanism or plan that change: trace consequential choices to user decisions, contracts, or explicit delegation and use Grill-me for still-unconfirmed choices. Use independent parallel reviews for both planning and implementation
 - Explicit Team Loop: a user-requested mechanism change plus a current Team Loop prompt trigger; Leader + planner / generator / scout / evaluator
   - planner / scout may be reused with freshness checks; generator / evaluator are fresh per round
   - Leader dispatches lightweight plan review before plan delivery and implementation review after authorized changes, preserving relevant user quotes and corrections. Plan-only delivery does not require Generator results or authorize implementation
@@ -26,6 +26,8 @@ Install and adapt Codex-teammode Workflow so this target project can use the sam
 - synchronized mandatory workflow text in `AGENTS.md` and `CLAUDE.md`, including the complete default-development procedure; topic copies remain in `docs/workflow/`
 
 ## Hard Rules
+
+- Ordinary development uses two fresh read-only evaluators in parallel for each initial review, one checking the user request and one tracing actual decision conditions. Preserve `review start` before implementation edits, `review inventory` before dispatch, and `review coverage` on the original replies before closure. Keep targeted rechecks and Team Loop routing separate.
 
 - Do not blindly overwrite existing target repo files.
 - Do not copy product facts, architecture claims, plans, evidence, or domain assumptions from this workflow repo into the target repo.

@@ -43,7 +43,7 @@ Bootstrap prompt 明确要求先审查再合并。如果目标仓库已有 `AGEN
 
 ### 没有触发 Team Loop 时会怎样？
 
-开发规划与维护默认使用[普通工作流](./workflow-kernel/docs/workflow/default-workflow.md)：主 agent 在正式计划交付前核对关键取舍来源、追问未确认选择，授权实现后派 fresh 只读 evaluator。确定缺口直接回实现 agent 修复，事实未知先补证，业务争议给用户裁决。仅要求独立 evaluator 或讨论、引用、修改 Team Loop 规则不会启动 Team Loop。
+开发规划与维护默认使用[普通工作流](./workflow-kernel/docs/workflow/default-workflow.md)：主 agent 在正式计划交付前核对关键取舍来源、追问未确认选择，规划和实现首审各派两位独立只读 evaluator 并行审查，分别核对要求与隐含前提，再用原始回报对照位置清单。确定缺口直接回实现 agent 修复，事实未知先补证，业务争议给用户裁决。仅要求独立 evaluator 或讨论、引用、修改 Team Loop 规则不会启动 Team Loop。
 
 ### evaluator 怎么知道该审查什么？
 

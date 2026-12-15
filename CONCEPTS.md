@@ -9,8 +9,9 @@ it checks current code and original requirements and traces consequential choice
 decisions, effective contracts, or explicit delegation. Agent-selected defaults are still
 proposals unless covered by that authority. It asks about unconfirmed choices through the
 built-in Grill-me step, records answers and sources in the same plan, and briefly identifies
-the existing basis when no questions are needed. A fresh read-only evaluator follows
-authorized implementation and focused checks.
+the existing basis when no questions are needed. Two fresh read-only evaluators review the plan and, after authorized implementation, the result.
+One follows the requirements forward. The other traces conditions back from the outcome. The main agent
+checks original reports against the source inventory and resolves gaps before stating conclusions.
 
 Grill-me uses native structured question cards: `request_user_input_async` when exposed,
 following the tool's current schema and mode restrictions. Independent questions share a

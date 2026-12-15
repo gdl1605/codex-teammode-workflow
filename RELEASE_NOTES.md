@@ -1,13 +1,9 @@
-# v0.6.2
+# v0.7.0
 
-普通开发流程现在把每条验收条件单独放在一张原生卡片里。上面写决策、预期和检查方式，下面用具体场景解释原因和影响。
+普通开发的规划与实现首审均由两位独立审查员并行完成。一位对照原要求检查交付，另一位从结果倒查哪些条件会让任务跳过、等待或提前结束。
 
-你可以一次提交整组卡片，只写例外，例如“AC2 改成按文件名区分，其余按推荐”。明确的修改直接落实，只有还要你决定的部分才会再问。
+例如用户确认按任务标识去重，程序却额外要求日期相同。专项审查员需要交代日期限制的依据，说明同一任务只改变日期会发生什么。已知限制随验收卡说明，新发现的限制在审查时向用户报告。
 
-新计划使用 alignment v2，自动项和人工项分别记录回答出处。原有 v1 计划继续沿用整组确认记录。
+`review start` 留存起始改动，`review inventory` 从方案和实际变更列位置，`review coverage` 核对两份原始回报与遗漏。复审聚焦修复及直接影响。主 Agent 负责判断证据能否支撑业务结论。Team Loop 保留原流程。
 
-本次通过了 3 项分卡测试、8 项既有检查和 1 项空项目安装测试。
-
-已安装项目可按[升级说明](https://github.com/gdl1605/codex-teammode-workflow/blob/v0.6.2/UPDATE_PROMPT.md)更新。普通开发流程第⑤步提供了[两张验收卡示例](https://github.com/gdl1605/codex-teammode-workflow/blob/v0.6.2/workflow-kernel/docs/workflow/default-workflow.md#⑤-ac-确认)。
-
-[查看 v0.6.1 到 v0.6.2 的完整变更](https://github.com/gdl1605/codex-teammode-workflow/compare/v0.6.1...v0.6.2)。
+[普通审查流程](./workflow-kernel/docs/workflow/default-workflow.md#双人独立审查与补查仅普通工作流) · [回报格式](./workflow-kernel/docs/workflow/independent-evaluator.md#普通工作流的逐项回报) · [本地升级](./UPDATE_PROMPT.md)

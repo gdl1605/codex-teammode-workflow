@@ -4,7 +4,7 @@ import json
 import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 
@@ -456,6 +456,186 @@ class VerifyTests(unittest.TestCase):
         code, result = CHECKER.verify(data, self.repo.path)
         self.assertEqual(code, 0)
         self.assertEqual(result["manual_not_machine_verified"][0]["id"], "AC3")
+
+
+class ReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo()
+        self.addCleanup(self.repo.close)
+        self.root = self.repo.path
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.artifacts = Path(tmp.name)
+        self.plan = plan_file(self.artifacts, alignment(self.repo.baseline))
+        self.parent = self.artifacts / "parent.jsonl"
+        self.inventory = self.artifacts / "list.json"
+
+    def review(self, action, *args, expected=0):
+        stream, error = io.StringIO(), io.StringIO()
+        try:
+            with redirect_stdout(stream), redirect_stderr(error):
+                status = CHECKER.main(["review", action, "--repo", str(self.root), "--plan", str(self.plan),
+                                       *map(str, args)])
+        except SystemExit:
+            if "invalid choice: 'review'" not in error.getvalue():
+                raise
+            feature = "COVERAGE" if action == "coverage" else "INVENTORY"
+            self.fail(f"REVIEW_{feature}_MISSING: {error.getvalue()}")
+        self.assertEqual(status, expected, stream.getvalue()[:800])
+        return json.loads(stream.getvalue())
+
+    def test_review_inventory(self):
+        self.plan.write_text("## Contract\nChoose visible previews only.\n\n" + self.plan.read_text())
+        plan = self.review("inventory", "--phase", "plan")
+        self.assertEqual(plan["general"], ["D1", "AC1", "AC2"])
+        self.assertTrue(any("visible previews" in p["text"] for p in plan["items"]))
+        self.assertEqual(set(plan["locations"]), set(plan["general"]))
+        start = self.artifacts / "start.json"
+        start.write_text(json.dumps(self.review("start")))
+        lib = self.root / "lib.py"
+        before = lib.read_text()
+        lib.write_text(before + "def pick(label, w, h):\n    return label in HINTS and 0 < w == h\n")
+        run(["git", "add", "lib.py"], self.root)
+        lib.write_text(lib.read_text() + "def visible(xs):\n    return [x for x in xs if not x.hidden]\n")
+        (self.root / "show.ts").write_text("if (visible) paint()")
+        (self.root / "partial.py").write_text("if flag")
+        (self.root / "asset").write_bytes(b"a\0b")
+        inv = self.review("inventory", "--phase", "implementation", "--start", start)
+        items = inv["items"]
+        self.assertEqual({p["path"] for p in items}, {"lib.py", "show.ts", "partial.py", "asset"})
+        self.assertFalse(any(p["side"] == "old" for p in items))
+        self.assertTrue(any("SyntaxError" in p.get("limit", "") for p in items))
+        checks = [p for p in items if p["kind"] == "condition"]
+        self.assertEqual({p["text"] for p in checks}, {"label in HINTS", "0 < w", "w == h", "not x.hidden"})
+        self.assertEqual(len({p["column"] for p in checks if p["line"] == 4}), 3)
+        next_start = self.artifacts / "fix.json"
+        next_start.write_text(json.dumps(self.review("start")))
+        lib.write_text(lib.read_text().replace("label in HINTS and ", ""))
+        fix = self.review("inventory", "--phase", "implementation", "--kind", "recheck",
+                          "--start", next_start, "--issue", "reviewed filter")
+        self.assertEqual({p["path"] for p in fix["items"]}, {"lib.py"})
+        self.assertIn(("old", "label in HINTS"), [(p["side"], p["text"]) for p in fix["items"]])
+
+    def test_review_inventory_deleted_and_renamed(self):
+        (self.root / "lib.py").rename(self.root / "new.py")
+        run(["git", "add", "-A"], self.root)
+        run(["git", "commit", "-qm", "move"], self.root)
+        data = self.review("inventory", "--phase", "implementation")
+        self.assertIn(("lib.py", "old"), [(p["path"], p["side"]) for p in data["items"]])
+        self.assertIn(("new.py", "new"), [(p["path"], p["side"]) for p in data["items"]])
+
+    def test_review_inventory_nested_return_and_multiline_context(self):
+        (self.root / "lib.py").write_text(
+            "def eligible(x):\n    return (x.name == '节点' or\n            any(i.live for i in x.children))\n")
+        items = self.review("inventory", "--phase", "implementation")["items"]
+        tests = [r for r in items if r["path"] == "lib.py" and r["kind"] == "condition"]
+        self.assertEqual([r["text"] for r in tests], ["x.name == '节点'", "any(i.live for i in x.children)"])
+        self.assertIn(" or\n", tests[0]["context"])
+
+    @staticmethod
+    def write_records(path, records):
+        path.write_text("".join(json.dumps(r) + "\n" for r in records))
+
+    def reports(self, inv):
+        tasks = []
+        for role in ("general", "specialist"):
+            for kind in ("started", "completed"):
+                tasks.append(item("event_msg", type="item_completed", thread_id="root",
+                                  item=dict(type="SubAgentActivity", agent_thread_id=role, kind=kind,
+                                            agent_path="/root/" + role)))
+        self.write_records(self.parent, [item("session_meta", id="root"), *tasks])
+        self.inventory.write_text(json.dumps(inv))
+        self.inv = inv
+
+    def reply(self, role, rows, **overrides):
+        path = self.artifacts / (role + ".jsonl")
+        report = {k: self.inv[k] for k in ("review_id", "phase", "kind")}
+        report.update(role=role, rows=rows)
+        report.update(overrides)
+        content = "```json review\n" + json.dumps(report) + "\n```"
+        metadata = item("session_meta", id=role, source={"subagent": {"thread_spawn":
+                        {"parent_thread_id": "root", "agent_path": "/root/" + role}}})
+        self.write_records(path, [metadata, item("response_item", type="message", role="assistant",
+                          phase="final_answer", content=[{"type": "output_text", "text": content}])])
+        return path
+
+    def coverage(self, general, specialist, *extra, expected=0):
+        return self.review("coverage", "--session", self.parent, "--inventory", self.inventory,
+                           "--general", general, "--specialist", specialist, *extra, expected=expected)
+
+    def test_review_coverage(self):
+        # Missing host records must surface as a source gap, independently of the inventory.
+        pending = self.review("coverage", "--inventory", self.inventory, "--session", self.parent, expected=1)
+        self.assertIn("evidence_issue", pending)
+        start = self.artifacts / "start.json"
+        start.write_text(json.dumps(self.review("start")))
+        (self.root / "lib.py").write_text("def eligible(x):\n    return x.ready and x.name == 'sample'\n")
+        inv = self.review("inventory", "--phase", "implementation", "--start", start)
+        self.reports(inv)
+        general = self.reply("general", [dict(ids=inv["general"], basis="user card", effect="ready item saved")])
+        cases = [x for x in inv["items"] if x["kind"] == "condition"]
+        ordinary = [x["id"] for x in inv["items"] if x["kind"] != "condition"]
+        notes = [dict(ids=ordinary, state="excluded", basis="diff context", effect="see subconditions")]
+        for x in cases:
+            notes.append(dict(ids=[x["id"]], condition=x["text"], level="static", basis="contract only says ready",
+                              effect="eligible item skipped", contrast="change name only"))
+        special = self.reply("specialist", notes)
+        self.assertEqual(self.coverage(general, special)["status"], "review_covered")
+        self.assertEqual(len(cases), 2)
+        self.reply("specialist", notes[:-1])
+        gap = self.coverage(general, special, expected=1)
+        self.assertEqual(gap["missing"]["specialist"], [cases[-1]["id"]])
+        previous = special.read_text()
+        self.reply("specialist", notes[-1:])
+        special.write_text(previous + special.read_text().splitlines(keepends=True)[1])
+        self.assertEqual(self.coverage(general, special)["status"], "review_covered")
+        self.reply("specialist", notes)
+        self.assertTrue(self.coverage(general, general, expected=1)["issues"])
+        for rows in ([], [dict(ids=ordinary)], [dict(ids=ordinary, effect="ok")]):
+            self.reply("specialist", rows)
+            self.assertTrue(self.coverage(general, special, expected=1)["missing"]["specialist"])
+        self.reply("specialist", notes, review_id="another")
+        self.assertTrue(self.coverage(general, special, expected=1)["issues"])
+        self.reply("specialist", notes, phase="plan")
+        self.assertTrue(self.coverage(general, special, expected=1)["issues"])
+        limited = dict(ids=notes[-1]["ids"], state="limited", basis="trace missing",
+                       effect="runtime effect pending", next="inspect archive")
+        self.reply("specialist", notes[:-1] + [limited])
+        self.assertIn(cases[-1]["id"], self.coverage(general, special)["limited"])
+        self.reply("specialist", notes)
+        original = self.plan.read_text()
+        self.plan.write_text(original.replace("check_ac.py new", "check_ac.py retry"))
+        self.assertEqual(self.coverage(general, special, expected=1)["changed"], ["AC2"])
+        self.plan.write_text(original.replace("只算重试", "限定其他任务"))
+        self.assertIn("D1", self.coverage(general, special, expected=1)["changed"])
+        self.plan.write_text(original)
+        (self.root / "lib.py").write_text("def eligible(x):\n    return x.ready\n")
+        self.assertTrue(self.coverage(general, special, expected=1)["changed"])
+
+    def test_review_coverage_claude_transcript(self):
+        inv = self.review("inventory", "--phase", "plan")
+        self.inventory.write_text(json.dumps(inv))
+        children = self.parent.with_suffix("") / "subagents"
+        children.mkdir(parents=True)
+        self.write_records(self.parent, [dict(human("plan"), sessionId="parent")])
+        paths = []
+        for role in ("general", "specialist"):
+            targets = inv["general"] if role == "general" else [p["id"] for p in inv["items"]]
+            row = dict(ids=targets, basis="request", effect="saved", condition="task id",
+                       level="static", contrast="same file, different task")
+            report = dict(review_id=inv["review_id"], phase="plan", kind="initial", role=role, rows=[row])
+            content = "```json review\n" + json.dumps(report) + "\n```"
+            paths.append(children / f"agent-{role}.jsonl")
+            self.write_records(paths[-1], [dict(type="assistant", agentId=role, sessionId="parent",
+                                  isSidechain=True, message=dict(role="assistant", stop_reason="end_turn",
+                                  content=[dict(type="text", text=content)]))])
+        self.assertEqual(self.coverage(*paths)["status"], "review_covered")
+        original = self.plan.read_text()
+        self.plan.write_text(original.replace("check_ac.py new", "check_ac.py retry"))
+        self.assertEqual(self.coverage(*paths, expected=1)["changed"], ["AC2"])
+        self.plan.write_text(original)
+        paths[0].rename(self.artifacts / "wrong.jsonl")
+        self.assertTrue(self.coverage(self.artifacts / "wrong.jsonl", paths[1], expected=1)["issues"])
 
 
 class CliTests(unittest.TestCase):

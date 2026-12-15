@@ -1,6 +1,6 @@
 # docs Index Template
 
-<!-- codex-teammode:managed:start scope=docs-index version=0.6.2 -->
+<!-- codex-teammode:managed:start scope=docs-index version=0.7.0 -->
 
 > Last updated: TBD
 > Scope: target repo docs entry map
@@ -16,9 +16,10 @@ no-review instructions take precedence. Existing business planner / reviewer / O
 
 For an authorized mechanism change, default development traces consequential choices before formal
 plan delivery, including plan-only tasks, and clarifies unconfirmed choices through native
-question cards and actual user answers. A fresh evaluator lightly reviews the original request,
-corrections, and plan before delivery. The main agent rechecks those sources before authorized
-implementation, then uses another fresh evaluator to review actual behavior and completion claims.
+question cards and actual user answers. Each initial review uses two independent read-only evaluators in parallel.
+One traces user requirements and the other challenges assumptions in the original material.
+The main agent records starting edits with `review start`, enumerates targets with `review inventory`
+and reconciles both original responses with `review coverage` at each stage.
 Team Loop requires an explicit user prompt and uses the same two review stages, reporting only to Leader.
 Plan-only work ends on reviewed plan delivery without requiring Generator results or implementation evidence.
 In ordinary development, Grill-me is followed by concept clarification (the user judges concrete
