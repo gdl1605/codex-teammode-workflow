@@ -1,8 +1,8 @@
 # docs 索引
 
-<!-- codex-teammode:managed:start scope=docs-index version=0.7.1 -->
+<!-- codex-teammode:managed:start scope=docs-index version=0.8.0 -->
 
-> 最后更新时间：2026-12-15
+> 最后更新时间：2026-12-24
 > 适用范围：整个 `docs/` 目录的阅读入口与分工说明
 > 本文主职责：告诉新线程先看什么、每份文档写什么、哪些内容只能去别处找
 > 推荐下一跳：`handoff/latest.md`
@@ -11,7 +11,7 @@
 
 本索引是项目资料地图，按任务读取，不要求全量读取。正常运行、恢复、排障及业务操作计划 / 报告产出沿项目原流程，不触发本包开发工作流。只有用户本轮明确要求机制变更或其工程方案，才适用普通开发的澄清和独立核验；Team Loop 还须用户本轮明确指定。
 
-项目根 `AGENTS.md` / `CLAUDE.md` 只保留硬规则、脚本门禁和导航，完整流程在 `workflow/default-workflow.md`。工程方案送审和定稿前强制完成 Grill-me；异步发卡后保持当前回合并实际 wait 到用户回答。普通工作流在 Grill-me 之后还要做概念澄清、写带出处的决策和验收条件，并用 `scripts/codex-workflow/check_alignment.py` 校验；普通流程的规划和实现首审由两位 evaluator 并行核对要求与隐含前提。主 Agent 用 `review start` 记录原有改动，用 `review inventory` 列出原件位置，按 `review coverage` 核实两份原始回报和待补位置。Codex 的模型分工见[并行派发和核对](workflow/default-workflow.md#并行派发和核对)，其他宿主使用各自默认模型。Team Loop 沿用冻结版本。
+项目根 `AGENTS.md` / `CLAUDE.md` 只保留硬规则、脚本门禁和导航，完整流程在 `workflow/default-workflow.md`。工程方案送审和定稿前强制完成 Grill-me。异步发卡后保持当前回合并实际 wait 到用户回答。普通工作流首轮明确用户最担心的错误，写入决策并用至少一条验收条件专门检查。概念澄清后，写带出处的决策和验收条件。验收卡列出覆盖场景、排除场景和样本来源。主 Agent 用 `scripts/codex-workflow/check_alignment.py` 校验。规划和实现首审均由两位 evaluator 并行核对要求与隐含前提。主 Agent 用 `review start` 记录原有改动，用 `review inventory` 列出原件位置，按 `review coverage` 核实两份原始回报和待补位置。规划和实现各最多改两轮，剩余问题交用户判断。Codex 的模型分工见[并行派发和核对](workflow/default-workflow.md#并行派发和核对)，其他宿主使用各自默认模型。Team Loop 沿用冻结版本。
 
 1. `handoff/latest.md`
 2. `product/current-state.md`
@@ -36,7 +36,7 @@
 - 要确认项目术语的含义和边界：先看 `architecture/glossary.md`
 - 要改接口、状态或职责：沿项目现有规范索引（或领域边界文档）找到正式合同，再核对可执行定义、实际生产者 / 消费者和该范围的正式校验入口；规格及写回规则见 [文档维护](workflow/docs-maintenance.md#已确认规格接口合同与校验入口)
 - 要确认目录、服务、后端映射：先看 `architecture/system-map.md`
-- 用户明确要求机制变更或规划该变更：看 `workflow/default-workflow.md`；工程计划的未决关键取舍才 Grill-me，工程规划和实现分别核验；派发依据须回到用户原话，不用 agent 自拟计划触发
+- 用户明确要求机制变更或规划该变更：看 `workflow/default-workflow.md`；普通流程的 Grill-me 首轮明确用户最担心的错误，并澄清待定的关键取舍。规划和实现分别核验，派发依据须回到用户原话
 - 用户本轮明确要求机制变更或其工程方案，并指定 `@team-loop` / Leader 调度时才看 `workflow/team-loop.md`；派生 subagent 时附带 core、对应 role 和本轮必要原话 / docs / code / evidence，evaluator 另附共用核验原则。规划与实现分别核验，只回 Leader；仅规划交付后结束，不要求实现结果
 - Team Loop 涉及规格或接口变更时，Leader 按 [文档维护](workflow/docs-maintenance.md#已确认规格接口合同与校验入口) 在现有 `Evaluation Bundle` 中引用适用的已确认规格、正式合同和实际验证证据
 - 两种工作流的规划 / 实现核验均区分首次 / 复审：首次检查本次承诺，复审只核对原问题、修复及直接影响，未变且已通过的部分不重开，达到原要求就收口；具体边界见 `workflow/independent-evaluator.md`

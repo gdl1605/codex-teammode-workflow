@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+### Changed
+
+- In ordinary development, the first Grill-me round identifies the failure the user most wants to avoid. The agent records it as a decision with at least one dedicated acceptance criterion. Both reviewers check that coverage first.
+- Each acceptance card now lists the scenarios covered, exclusions and sample source before the plain-language example.
+- Planning and implementation each allow two rounds of fixes and targeted rechecks before the main agent pauses edits and brings remaining issues to the user with an assessment of impact, likelihood and repair cost. Team Loop keeps its existing procedure.
+
 ## [0.7.1] - 2026-12-15
 
 ### Changed

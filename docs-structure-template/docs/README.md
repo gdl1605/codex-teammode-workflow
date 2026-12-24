@@ -1,6 +1,6 @@
 # docs Index Template
 
-<!-- codex-teammode:managed:start scope=docs-index version=0.7.1 -->
+<!-- codex-teammode:managed:start scope=docs-index version=0.8.0 -->
 
 > Last updated: TBD
 > Scope: target repo docs entry map
@@ -23,7 +23,11 @@ The main agent records starting edits with `review start`, enumerates targets wi
 and reconciles both original responses with `review coverage` at each stage.
 Team Loop requires an explicit user prompt and uses the same two review stages, reporting only to Leader.
 Plan-only work ends on reviewed plan delivery without requiring Generator results or implementation evidence.
-In ordinary development, Grill-me is followed by concept clarification (the user judges concrete
+In ordinary development, the first round identifies the failure the user most wants to avoid.
+Record it as a decision with at least one dedicated acceptance criterion. Each card lists the
+scenarios covered, exclusions and sample source. After two rounds of fixes and rechecks in
+either planning or implementation, hand remaining issues to the user for a decision.
+Grill-me is followed by concept clarification (the user judges concrete
 scenarios for each ambiguous term, recorded in `architecture/glossary.md`), sourced decisions, and
 user-confirmed acceptance criteria in a plan's `json alignment` block. `scripts/codex-workflow/check_alignment.py`
 checks quoted sources, plan structure, and red-on-baseline / green-on-worktree acceptance checks.

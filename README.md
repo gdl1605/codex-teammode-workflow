@@ -3,7 +3,7 @@
 > 中文优先 / English below.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
-[![Status](https://img.shields.io/badge/status-v0.7.1-blue.svg)](./CHANGELOG.md)
+[![Status](https://img.shields.io/badge/status-v0.8.0-blue.svg)](./CHANGELOG.md)
 
 ## 安装
 
@@ -33,16 +33,18 @@ Codex-teammode Workflow 为 **Codex** 和 **Claude Code** 提供可安装到项�
 ![普通开发：草案 → Grill-me → 概念澄清 → 决策与验收确认 → 审查 → 实施 → 红绿校验 → 审查](./assets/default-development.svg)
 
 1. **形成草案。** 对照原要求、有效合同和当前实现，区分事实、已确认的决定和建议。
-2. **强制完成 Grill-me。** 事实由主 agent 查证，明确决定和委托直接沿用并注明出处。新增关键取舍用原生卡片给出选项、影响和推荐；独立的问题同轮提交，发卡后在当前回合持续实际 wait，收到实际回答后再问依赖它的问题。
+2. **强制完成 Grill-me。** 首轮明确你最担心的错误，写成一条决策，并用至少一条验收条件专门检查。你已说清的内容直接引用。主 agent 查证事实，沿用有出处的决定和委托。新增关键取舍用原生卡片说明选项、影响和推荐。独立问题同轮提交。发卡后在当前回合持续等待，收到实际回答后再问依赖它的问题。
 3. **概念澄清。** 有歧义、并且不同理解会改变验收结果的术语，由你按具体场景判定「算 / 不算」，每个术语至少一正一反，写入 `docs/architecture/glossary.md`。只给抽象定义不算说清。
 4. **写决策和验收条件。** 每条决策附出处：你的原话、卡片回答、合同或明确委托。每条验收条件写明覆盖哪些决策、可观察的行为和类型：
    - `change`：旧代码上检查必须失败，而且失败内容就是预期的那个分歧；新代码上必须通过。
    - `preserve`：新旧代码上都必须通过，用来守住「不算」的场景。
    - 写不成命令的（文档措辞、UI 观感、外部系统）标 `manual`，须你确认。
-5. **一条验收条件一张卡。** 每张卡先写决策、预期结果和检查方式，再用具体场景解释已知限制的依据和影响。你可以逐张翻看，一次提交。默认采用各卡第一项，你只需写出例外。意见明确的直接改，只有还需要你决定的条目才会再问。见[卡片示例](./workflow-kernel/docs/workflow/default-workflow.md#⑤-ac-确认)。
+5. **一条验收条件一张卡。** 每张卡先写决策、预期结果和检查方式，分三行列出覆盖场景、排除场景和样本来源，再用具体场景解释已知限制的依据和影响。你可以逐张翻看，一次提交。默认采用各卡第一项，你只需写出例外。意见明确的直接改，只有还需要你决定的条目才会再问。见[卡片示例](./workflow-kernel/docs/workflow/default-workflow.md#⑤-ac-确认)。
 6. **核对记录与计划。** `check_alignment.py answers --plan` 核对原话、实际回答、委托和合同出处。`plan` 核对决策覆盖、术语的正反场景及每条验收的确认记录。两项 ready 后，`review inventory` 从方案原文列出位置。两位全新上下文的只读 evaluator 并行工作，一位核对需求与验收，另一位逐条件反查隐含前提。主 Agent 用 `review coverage` 核对两份原始回报并补查遗漏。仅规划任务在计划交付后结束。
 7. **按授权实现。** 先用 `review start` 记录已有改动，写验收检查，再实现。
 8. **红绿校验，再独立核验实现。** `check_alignment.py verify` 在临时 worktree 里检出基线跑一遍，在当前工作树再跑一遍：change 类须旧红新绿，preserve 类须两边都绿，manual 项单列为「未机器验证」。通过后，按实际变更再次并行审查。清单保留各类文件的改动片段，Python 还会拆出复合判断中的独立条件。
+
+**规划和实现各最多改两轮。** 一次修正加一次定向复审算一轮。两轮后仍有问题，主 Agent 暂停修改，按影响、触发可能性和修复成本给出建议，交你决定。
 
 Codex 在规划、实现和定向复审中让 `general` 使用 `gpt-6.1-sol`，`specialist` 使用 `gpt-6.2-sol`。其他宿主沿用默认模型。回执按子线程列出约定、派发和启动型号，差异仅作提示。
 
@@ -144,7 +146,7 @@ docs/
 
 ## 当前状态
 
-当前版本为 v0.7.1，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，README 提供中英双语入口，支持 Codex 和 Claude Code。其他工具可参考 AGENTS.md/CLAUDE.md 约定自行适配。
+当前版本为 v0.8.0，变更见 [CHANGELOG.md](./CHANGELOG.md)。核心内核中文优先，README 提供中英双语入口，支持 Codex 和 Claude Code。其他工具可参考 AGENTS.md/CLAUDE.md 约定自行适配。
 
 ## 贡献
 
@@ -192,16 +194,18 @@ The agent creates or merges the `docs/` **project wiki** during installation, wi
 **Align first, then implement.** Your intent, the agent's plan, and the implementation are expressed in the same units: terms you settled with concrete scenarios, sourced decisions, and acceptance criteria you confirmed. Each step leaves records a script can check instead of relying on prompt discipline alone. `AGENTS.md` / `CLAUDE.md` keep only hard rules, script gates, and navigation; the full procedure lives in [`default-workflow.md`](./workflow-kernel/docs/workflow/default-workflow.md).
 
 1. **Draft the plan.** Read the original request, governing contracts, and current implementation. Separate facts, confirmed decisions, and proposals.
-2. **Clarify with Grill-me.** Investigate facts and reuse existing decisions or explicit delegation. Present open choices in native question cards with options, consequences, and a recommendation. Ask independent questions together, keep the turn active and wait for actual answers, then ask dependent questions.
+2. **Clarify with Grill-me.** Identify the failure you most want to avoid in the first round, using your own words when already specified. Record it as a decision with at least one dedicated acceptance criterion. Investigate facts and reuse existing decisions or explicit delegation. Present open choices in native question cards with options, consequences, and a recommendation. Ask independent questions together, keep the turn active and wait for actual answers, then ask dependent questions.
 3. **Clarify concepts.** For each ambiguous term whose meaning changes acceptance, you judge concrete scenarios as counting or not, with at least one of each. Terms go to `docs/architecture/glossary.md`.
 4. **Write decisions and acceptance criteria.** Every decision cites its source: your words, a card answer, a contract, or explicit delegation. Every acceptance criterion names the decisions it covers, an observable behavior, and a kind:
    - `change`: the check must fail on the baseline with the predicted failure content, and pass on the new code.
    - `preserve`: the check must pass on both, guarding the scenarios that do not count.
    - Criteria that cannot be a command are `manual` and need your confirmation.
-5. **Review one criterion per card.** Each card shows the decision, expected outcome and check, followed by a plain-language example. Submit the group once. The first option is the recommendation, so you only need to specify exceptions. The agent applies clear instructions directly and follows up on open choices.
+5. **Review one criterion per card.** Each card shows the decision, expected outcome and check. Three lines list the scenarios covered, exclusions and sample source, followed by a plain-language example. Submit the group once. The first option is the recommendation, so you only need to specify exceptions. The agent applies clear instructions directly and follows up on open choices.
 6. **Check the records and review the plan.** `check_alignment.py answers --plan` checks contract references and matches quotes to your messages or submitted answers. `plan` checks decision coverage, both verdicts for each term and the approval source for each criterion. Two independent read-only evaluators work in parallel. Codex assigns `gpt-6.1-sol` to the general reviewer and `gpt-6.2-sol` to the specialist who challenges decision conditions. The same assignments apply during implementation and targeted rechecks. Other hosts use their defaults. Plan-only work ends on delivery.
 7. **Implement within authorization.** Record existing edits with `review start`, write the acceptance checks, then implement.
 8. **Verify and review the implementation.** `verify` runs the automated checks against the baseline and current tree and lists manual checks separately. `review inventory` enumerates the changes and individual Python predicates for the two reviewers. At each review, `review coverage` reconciles both original reports with the inventory. The main agent resolves gaps and judges the evidence.
+
+**Planning and implementation each allow up to two rounds of fixes and targeted rechecks.** If issues remain, the main agent pauses edits and describes their impact, likelihood and repair cost so you can decide how to proceed.
 
 For example, "prevent duplicate imports" could also block a new job that reuses the same file. You judge that retrying the same job three times counts and a new job with the same file does not. The plan then holds a `change` criterion (three retries write one copy; on the old code the check fails with "wrote 3 copies") and a `preserve` criterion (a new job still writes; passes on both).
 

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-<!-- codex-teammode:managed:start scope=agent-entry version=0.7.1 -->
+<!-- codex-teammode:managed:start scope=agent-entry version=0.8.0 -->
 
 ## 强制执行要求
 
@@ -12,11 +12,11 @@
 
 ### 仅普通工作流：对齐门禁
 
-- Grill-me 之后，有歧义的术语由用户按具体场景判定「算 / 不算」，每个术语至少一正一反，写入 `docs/architecture/glossary.md`；再写带出处的决策 D# 和验收条件 AC#。
-- 每次机制变更（包括小改动）都写一份带 `json alignment` 块的计划。新计划用 v2，D→AC **每条 AC 一张原生卡，同轮提交**。上段写本条条件和检查方式，空行后用具体场景解释原因和影响。推荐项排第一，用户提交后其余按推荐，只处理另选或手写的例外。自动项与人工项逐条留存回答依据。
+- Grill-me 第一轮必问这次最怕出什么错，回答写成决策，并至少有一条 AC 专门检查。之后，有歧义的术语由用户按具体场景判定「算 / 不算」，每个术语至少一正一反，写入 `docs/architecture/glossary.md`；再写带出处的决策 D# 和验收条件 AC#。
+- 每次机制变更（包括小改动）都写一份带 `json alignment` 块的计划。新计划用 v2，D→AC **每条 AC 一张原生卡，同轮提交**。上段写本条条件、检查方式和测 / 不测 / 样本三行，空行后用具体场景解释原因和影响。推荐项排第一，用户提交后其余按推荐，只处理另选或手写的例外。自动项与人工项逐条留存回答依据。
 - 规划送审前：`answers --plan <计划>` 与 `plan --plan <计划>` 均须 ready。
 - 实现送审前：`verify --plan <计划>` 须为 `verified`，即每条自动验收检查在基线上按预期表现（change 类失败且输出含声明的特征，preserve 类通过），在当前工作树上通过。
-- 规划与实现首审均由两位全新上下文的只读 evaluator 并行执行。主 Agent 先用 `review inventory` 从原件列位置，分别派 `general` 核要求与 `specialist` 逐条件反查前提，收回两份原始 `json review` 后用 `review coverage` 核对覆盖，定向补查遗漏再合并。实施或修复写入前用 `review start` 记录原有改动。已知限制写进对应验收卡，新发现的限制及时说明依据和影响，业务取舍交用户。完整规则见[对齐管线](docs/workflow/default-workflow.md#对齐管线仅普通工作流)。
+- 规划与实现首审均由两位全新上下文的只读 evaluator 并行执行。主 Agent 先用 `review inventory` 从原件列位置，分别派 `general` 核要求与 `specialist` 逐条件反查前提，收回两份原始 `json review` 后用 `review coverage` 核对覆盖，定向补查遗漏再合并。实施或修复写入前用 `review start` 记录原有改动。已知限制写进对应验收卡，新发现的限制及时说明依据和影响，业务取舍交用户。规划和实现各最多改两轮，仍有问题就停止修改，交用户判断。完整规则见[对齐管线](docs/workflow/default-workflow.md#对齐管线仅普通工作流)。
 - Codex 普通审查每次新派发都传 `fork_turns="none"` 和角色对应的 `model`，`general` 用 `gpt-6.1-sol`，`specialist` 用 `gpt-6.2-sol`。其他宿主自行选择默认模型。推理强度沿用宿主设置。模型差异只作提示。
 
 ## 工作流入口
